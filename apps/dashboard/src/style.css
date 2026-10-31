@@ -739,7 +739,9 @@ button.choice-card:hover:not(:disabled) { transform: translateY(-2px); border-co
 .computer__actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .computer__note, .computer__alert { margin: 0; font-size: .86rem; color: var(--text-secondary); overflow-wrap: anywhere; }
 .computer__alert { color: color-mix(in srgb, var(--status-critical) 75%, var(--text-primary)); font-weight: 600; }
-.computer__note code { font-family: var(--font-mono); font-size: .8rem; }
+.computer__note code, .computer__help code { font-family: var(--font-mono); font-size: .8rem; }
+.computer__help { margin: 0; padding-left: 1.2rem; display: grid; gap: .45rem; font-size: .86rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.computer__help ul { margin: .3rem 0 0; padding-left: 1.1rem; display: grid; gap: .25rem; }
 .computers__subtitle { margin: 1.4rem 0 .6rem; font-size: 1rem; }
 .ghost-button--danger { color: var(--status-critical); }
 

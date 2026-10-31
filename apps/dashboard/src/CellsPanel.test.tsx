@@ -189,3 +189,25 @@ test('verificar agora busca de novo e mostra o comando de reinício para célula
   expect(refreshTraining).toHaveBeenCalled()
   await waitFor(() => expect(calls.filter((c) => c.path === '/api/cells' && c.method === 'GET').length).toBeGreaterThan(before))
 })
+
+test('conexão caiu abre e fecha os passos para central e célula', async () => {
+  mock([{ ...online, state: 'silent', last_seen_at: ago(900) }])
+  render(<CellsPanel training={training()} />)
+  const row = await screen.findByRole('listitem', { name: 'Célula PC do Lab' })
+  const button = within(row).getByRole('button', { name: 'Conexão caiu?' })
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(button)
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  const help = within(row).getByRole('list', { name: 'Como retomar a conexão' })
+  expect(within(help).getByText(/create_cell_app --factory --host "\$\(tailscale ip -4\)" --port 8100/)).toBeInTheDocument()
+  expect(within(help).getByText(/Start-ScheduledTask -TaskName 'Grimperium Celula'/)).toBeInTheDocument()
+  fireEvent.click(button)
+  expect(within(row).queryByRole('list', { name: 'Como retomar a conexão' })).not.toBeInTheDocument()
+})
+
+test('célula revogada não oferece os passos de reconexão', async () => {
+  mock([{ ...online, state: 'revoked', revoked_at: ago(60) }])
+  render(<CellsPanel training={training()} />)
+  const row = await screen.findByRole('listitem', { name: 'Célula PC do Lab' })
+  expect(within(row).queryByRole('button', { name: 'Conexão caiu?' })).not.toBeInTheDocument()
+})

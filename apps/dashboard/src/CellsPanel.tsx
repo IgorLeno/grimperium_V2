@@ -10,6 +10,8 @@ const POLL_MS = 10000
 const CENTRAL = 'central'
 // Comando do guia (docs/guia-celulas.md, seção 7): o dashboard não religa máquina nenhuma.
 const RESTART_COMMAND = "wsl --shutdown; Start-ScheduledTask -TaskName 'Grimperium Celula'"
+// A API das células é separada do dashboard: não sobe junto com ele (guia, seção 2).
+const CELL_API_COMMAND = 'poetry run uvicorn grimperium.webapi.cells:create_cell_app --factory --host "$(tailscale ip -4)" --port 8100'
 
 const STATE_LABEL: Record<string, string> = {
   online: 'Online',
@@ -199,6 +201,7 @@ function CellRow({ cell, inFlight, mean, now, actions }: { cell: CellSummary; in
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(cell.name)
   const [checked, setChecked] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const revoked = cell.state === 'revoked'
   // Só célula em contato recebe trabalho: nas outras, worker livre não está esperando nada.
   const working = cell.state === 'online' || cell.state === 'late'
@@ -261,6 +264,8 @@ function CellRow({ cell, inFlight, mean, now, actions }: { cell: CellSummary; in
       {!revoked && (
         <div className="computer__actions">
           <button type="button" className="ghost-button ghost-button--small" onClick={() => { setChecked(true); actions.check() }}>Verificar agora</button>
+          <button type="button" className="ghost-button ghost-button--small" aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((open) => !open)}>Conexão caiu?</button>
           <button type="button" className="ghost-button ghost-button--small" disabled={actions.busy || cell.held === 0}
             onClick={() => actions.release(cell)}>Devolver à fila</button>
           {!editing && (
@@ -285,7 +290,36 @@ function CellRow({ cell, inFlight, mean, now, actions }: { cell: CellSummary; in
             onClick={() => actions.revoke(cell)}>Revogar</button>
         </div>
       )}
+
+      {helpOpen && !revoked && <ReconnectHelp />}
     </li>
+  )
+}
+
+/** A célula é quem procura a central: o dashboard só orienta, não religa nada. */
+function ReconnectHelp() {
+  return (
+    <ol className="computer__help" aria-label="Como retomar a conexão">
+      <li>
+        <strong>Na central:</strong> a API das células não sobe com o dashboard. Se o computador reiniciou ou o terminal
+        dela foi fechado, rode na pasta do projeto e deixe o terminal aberto: <code>{CELL_API_COMMAND}</code>
+      </li>
+      <li>
+        <strong>Na célula, pelo TeamViewer:</strong> abra o painel pelo atalho "Grimperium Célula" na Área de Trabalho.
+        <ul>
+          <li><strong>SEM CONEXÃO:</strong> ela tenta de novo sozinha; não reinicie.</li>
+          <li>
+            <strong>PARADA ou travada:</strong> no PowerShell, rode <code>{RESTART_COMMAND}</code>. Isso interrompe o
+            cálculo em andamento e pode perder até ~1 h de CREST.
+          </li>
+          <li><strong>TOKEN RECUSADO:</strong> use "Baixar pacote novo" e reinstale. Nos outros casos, não baixe: o token atual deixa de valer.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Confira:</strong> a linha deve voltar a "Online" em até cerca de 90 s. "Verificar agora" só atualiza
+        esta tela; não contacta a célula.
+      </li>
+    </ol>
   )
 }
 
