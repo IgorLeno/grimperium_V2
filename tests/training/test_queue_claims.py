@@ -466,3 +466,53 @@ def test_unknown_attempts_and_inconsistent_results_are_refused(
     with pytest.raises(ValueError, match="non-finite"):
         _succeed(queue, claimed.attempt_id, "a", float("nan"))
     assert _row(tmp_path, "a")["status"] == "running"
+
+
+def test_a_reserved_molecule_is_held_but_not_in_flight(
+    tmp_path: Path, make_cbs: CbsFactory
+) -> None:
+    queue = _seeded(tmp_path, _cbs(make_cbs))
+
+    (mine, *_) = queue.claim("cell-a", 2, reserve=True)
+
+    assert _row(tmp_path, mine.mol_id)["status"] == "reserved"
+    assert mine.attempt_id in queue.held_attempts("cell-a")
+    assert queue.reserved_count("cell-a") == 2
+    assert mine.mol_id not in {m.mol_id for m in queue.claim("cell-b", 99)}
+
+
+def test_a_heartbeat_moves_molecules_between_reserved_and_running(
+    tmp_path: Path, make_cbs: CbsFactory
+) -> None:
+    queue = _seeded(tmp_path, _cbs(make_cbs))
+    first, second = queue.claim("cell-a", 2, reserve=True)
+
+    assert queue.mark_busy("cell-a", [first.attempt_id]) == 1
+    assert _row(tmp_path, first.mol_id)["status"] == "running"
+    assert _row(tmp_path, second.mol_id)["status"] == "reserved"
+
+    # After a restart it computes the other one: the first waits again.
+    queue.mark_busy("cell-a", [second.attempt_id])
+    assert _row(tmp_path, first.mol_id)["status"] == "reserved"
+    assert _row(tmp_path, second.mol_id)["status"] == "running"
+
+
+def test_a_molecule_computed_offline_is_settled_from_the_reserve(
+    tmp_path: Path, make_cbs: CbsFactory
+) -> None:
+    queue = _seeded(tmp_path, _cbs(make_cbs))
+    first, _second = queue.claim("cell-a", 2, reserve=True)
+
+    assert queue.accept_failure(first.attempt_id, "timeout") == "rerun"
+    assert _row(tmp_path, first.mol_id)["status"] == "rerun"
+
+
+def test_release_keeps_what_the_cell_still_has(
+    tmp_path: Path, make_cbs: CbsFactory
+) -> None:
+    queue = _seeded(tmp_path, _cbs(make_cbs))
+    first, second = queue.claim("cell-a", 2, reserve=True)
+
+    assert queue.release("cell-a", keep=[first.attempt_id]) == [second.mol_id]
+    assert queue.held_attempts("cell-a") == {first.attempt_id}
+    assert queue.release("cell-a") == [first.mol_id]

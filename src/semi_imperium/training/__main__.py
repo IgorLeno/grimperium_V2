@@ -102,6 +102,7 @@ def _status(args: argparse.Namespace) -> int:
     print(line("concluídas (ok)", progress.ok))
     print(line("na fila (pending)", progress.pending))
     print(line("para repetir (rerun)", progress.rerun))
+    print(line("na reserva de uma célula (reserved)", progress.reserved))
     print(line("em execução (running)", progress.running))
     print(line("descartadas (skip)", progress.skipped))
     job = JobState(database_path(args.store)).snapshot()

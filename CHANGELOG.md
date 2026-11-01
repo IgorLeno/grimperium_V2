@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Reserva de 1.000 moléculas por célula** (2026-11-01)
+  - Motivo: a central caiu de 25/10 a 31/10 (151 h) e `pc_elias` ficou parada
+    depois de terminar as 2 moléculas que tinha.
+  - Cada célula mantém `CELL_RESERVE` (1.000) moléculas exclusivas, contando
+    as em cálculo, e repõe uma a cada molécula concluída. A reserva fica em
+    `reserve.json`, e os workers calculam a partir dela sem depender da rede.
+    Reiniciar sem central continua o cálculo.
+  - Falha, inclusive timeout, segue o caminho de sempre: vai para `outbox`,
+    depois `training_attempt`/`training_failure`, e a célula continua.
+  - Fila: status novo `reserved`; o heartbeat (`mark_busy`) passa o que está
+    em cálculo a `running`. Sem migração de esquema (`status` é TEXT).
+  - API: `claim` aceita `reserve`, `register` aceita `keep_attempt_ids` e
+    responde `reserve_size`, `heartbeat` aceita `reserved_ids` (o `not_held`
+    tira da reserva o que foi devolvido). Sem esses campos a central trata a
+    célula como antes, então células instaladas seguem funcionando.
+  - `outbox.flush`: resposta 5xx não segura os demais resultados; só para
+    quando nada responde.
+  - Dashboard: `reserved` no progresso e por célula; a reserva não vira cartão
+    de worker. `celula status` e `celula painel` mostram a reserva.
+  - Células instaladas recebem com um pacote novo + reinstalação.
 - **Painel ao vivo da célula: `celula painel`** (2026-10-23)
   - Comando novo da célula (`src/semi_imperium/cell/panel.py`, Rich): fase
     com indicador vivo (inclui PARADA e SEM NOTÍCIAS, estado parado há mais

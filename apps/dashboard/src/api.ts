@@ -165,6 +165,8 @@ export interface TrainingProgress {
   rerun: number
   running: number
   skipped: number
+  /** Na reserva de uma célula: fora da fila, ainda sem calcular. */
+  reserved: number
 }
 
 export interface TrainingJob {
@@ -239,6 +241,8 @@ export interface CellSummary {
   last_seen_at: string | null
   revoked_at: string | null
   held: number
+  /** Parte de `held` que espera na reserva, sem calcular. */
+  reserved: number
 }
 
 export interface CellCreated { cell: CellSummary; token: string }

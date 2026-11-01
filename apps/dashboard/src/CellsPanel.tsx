@@ -206,9 +206,11 @@ function CellRow({ cell, inFlight, mean, now, actions }: { cell: CellSummary; in
   // Só célula em contato recebe trabalho: nas outras, worker livre não está esperando nada.
   const working = cell.state === 'online' || cell.state === 'late'
   const workers = cell.workers ?? 0
-  // `held` conta também as referências da admissão, que não estão na fila.
-  const admissionRefs = Math.max(0, cell.held - inFlight.length)
-  const slots = revoked ? [] : slotsFor(inFlight, working ? Math.max(workers, cell.held) : cell.held, admissionRefs)
+  // A reserva não ocupa worker. `active` conta também as referências da
+  // admissão, que não estão na fila.
+  const active = cell.held - cell.reserved
+  const admissionRefs = Math.max(0, active - inFlight.length)
+  const slots = revoked ? [] : slotsFor(inFlight, working ? Math.max(workers, active) : active, admissionRefs)
   const age = elapsedSince(cell.last_seen_at, now)
   const save = async () => {
     const value = draft.trim()
@@ -236,7 +238,8 @@ function CellRow({ cell, inFlight, mean, now, actions }: { cell: CellSummary; in
         {cell.admission === 'pending' && !revoked && <span className="computer__state computer__state--info">Em admissão</span>}
         <small>{age === null ? 'Nenhum sinal ainda' : `Último sinal há ${formatDuration(age)}`}</small>
         {cell.host && <small>{cell.host} · {cell.workers ?? '?'} × {cell.crest_threads ?? '?'} threads</small>}
-        {working && <small>{busyFree(cell.held, workers)}</small>}
+        {working && <small>{busyFree(active, workers)}</small>}
+        {working && cell.reserved > 0 && <small>{cell.reserved} na reserva</small>}
         {!working && !revoked && cell.held > 0 && <small>{cell.held} {cell.held === 1 ? 'molécula reservada' : 'moléculas reservadas'}</small>}
       </div>
 

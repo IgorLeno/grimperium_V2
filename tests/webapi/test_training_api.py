@@ -53,6 +53,7 @@ def test_status_reports_progress_and_an_idle_job(tmp_path: Path) -> None:
         "pending": 3,
         "rerun": 0,
         "running": 0,
+        "reserved": 0,
         "skipped": 0,
     }
     assert body["job"]["state"] == "idle"

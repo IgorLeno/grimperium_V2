@@ -48,13 +48,15 @@ CBS_COLUMNS = (
 
 PENDING = "pending"
 RUNNING = "running"
+RESERVED = "reserved"
 OK = "ok"
 RERUN = "rerun"
 SKIP = "skip"
 
-#: Rows still to compute. ``running`` ones are reserved to a cell and only
-#: return to the queue through ``TrainingQueue.release``.
-QUEUE_STATUSES = (PENDING, RERUN, RUNNING)
+#: Rows still to compute. ``reserved`` ones wait in a cell's reserve and
+#: ``running`` ones are computing; both belong to that cell and only return to
+#: the queue through ``TrainingQueue.release``.
+QUEUE_STATUSES = (PENDING, RERUN, RESERVED, RUNNING)
 
 
 #: The cell that runs on the central machine itself (the local routine).
@@ -64,6 +66,11 @@ CENTRAL_CELL = "central"
 #: nothing returns a molecule when its lease lapses (decision of 2026-10-20);
 #: the dashboard uses it to tell a quiet cell from a working one.
 DEFAULT_LEASE_S = 300.0
+
+#: Molecules a remote cell keeps to itself, those computing included, so it
+#: goes on working while the central is down (decision of 2026-11-01: one
+#: outage left a cell idle for 6 days). Topped up as each one finishes.
+CELL_RESERVE = 1000
 
 
 #: Outcomes of reporting a result for an attempt (besides ``rerun``/``skip``).
@@ -106,6 +113,8 @@ class TrainingProgress:
     rerun: int
     running: int
     skipped: int
+    #: Waiting in a cell's reserve: taken from the queue, not computing yet.
+    reserved: int = 0
 
 
 def select_reference_rows(cbs_csv: Path) -> pd.DataFrame:
@@ -211,6 +220,7 @@ def read_progress(db_path: Path, cbs_csv: Path) -> TrainingProgress:
                 rerun=counts.get(RERUN, 0),
                 running=counts.get(RUNNING, 0),
                 skipped=counts.get(SKIP, 0),
+                reserved=counts.get(RESERVED, 0),
             )
     total = _cbs_total(cbs_csv)
     return TrainingProgress(
@@ -385,6 +395,7 @@ class TrainingQueue:
         lease_s: float = DEFAULT_LEASE_S,
         exclude: Collection[str] = (),
         avoid_own_failures: bool = False,
+        reserve: bool = False,
     ) -> list[ClaimedMolecule]:
         """Reserve up to ``count`` queued molecules to ``cell_id``, smallest first.
 
@@ -397,7 +408,9 @@ class TrainingQueue:
         instead of being retried at once. A remote cell has no runs, so it
         passes ``avoid_own_failures`` instead: molecules this cell already
         failed go to another cell (or the central), and a broken cell can
-        spend at most one rerun per molecule.
+        spend at most one rerun per molecule. ``reserve`` claims for a cell's
+        reserve: the rows stay ``reserved`` until a heartbeat names them as
+        computing (:meth:`mark_busy`).
         """
         if not cell_id:
             raise ValueError("cell_id must not be empty")
@@ -409,7 +422,7 @@ class TrainingQueue:
         lease_until = (now + timedelta(seconds=lease_s)).isoformat()
         with self._write() as connection:
             rows = connection.execute(
-                "UPDATE training_queue SET status = 'running', cell_id = ?,"
+                "UPDATE training_queue SET status = ?, cell_id = ?,"
                 " attempt_id = lower(hex(randomblob(16))), lease_until = ?,"
                 " updated_at = ? WHERE mol_id IN ("
                 "  SELECT mol_id FROM training_queue"
@@ -421,6 +434,7 @@ class TrainingQueue:
                 " RETURNING mol_id, smiles, charge, multiplicity, nheavy, h298_cbs,"
                 " attempt_id",
                 (
+                    RESERVED if reserve else RUNNING,
                     cell_id,
                     lease_until,
                     now.isoformat(),
@@ -479,15 +493,58 @@ class TrainingQueue:
                 (lease_until, cell_id, json.dumps(attempt_ids)),
             ).rowcount
 
+    def mark_busy(
+        self,
+        cell_id: str,
+        attempt_ids: list[str],
+        *,
+        lease_s: float = DEFAULT_LEASE_S,
+    ) -> int:
+        """Take a cell's heartbeat: ``attempt_ids`` are what it computes now.
+
+        Those become ``running`` with a pushed lease, the rest of what it
+        holds goes back to ``reserved`` (a restart interrupted them). Returns
+        how many of ``attempt_ids`` it holds. ``updated_at`` moves only when a
+        molecule starts, since readers show it as its start.
+        """
+        now = datetime.now(timezone.utc)
+        lease_until = (now + timedelta(seconds=lease_s)).isoformat()
+        busy = json.dumps(attempt_ids)
+        with self._write() as connection:
+            connection.execute(
+                "UPDATE training_queue SET status = 'reserved'"
+                " WHERE status = 'running' AND cell_id = ?"
+                " AND attempt_id NOT IN (SELECT value FROM json_each(?))",
+                (cell_id, busy),
+            )
+            return connection.execute(
+                "UPDATE training_queue SET lease_until = ?,"
+                " updated_at = CASE WHEN status = 'reserved' THEN ?"
+                " ELSE updated_at END, status = 'running'"
+                " WHERE status IN ('reserved', 'running') AND cell_id = ?"
+                " AND attempt_id IN (SELECT value FROM json_each(?))",
+                (lease_until, now.isoformat(), cell_id, busy),
+            ).rowcount
+
     def held_attempts(self, cell_id: str) -> set[str]:
         """``attempt_id`` of every molecule ``cell_id`` currently holds."""
         with closing(connect(self._db_path)) as connection:
             rows = connection.execute(
                 "SELECT attempt_id FROM training_queue"
-                " WHERE status = 'running' AND cell_id = ?",
+                " WHERE status IN ('reserved', 'running') AND cell_id = ?",
                 (cell_id,),
             ).fetchall()
         return {str(r["attempt_id"]) for r in rows}
+
+    def reserved_count(self, cell_id: str) -> int:
+        """How many of ``cell_id``'s molecules wait in its reserve."""
+        with closing(connect(self._db_path)) as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS n FROM training_queue"
+                " WHERE status = 'reserved' AND cell_id = ?",
+                (cell_id,),
+            ).fetchone()
+        return int(row["n"])
 
     def attempt_owner(self, attempt_id: str) -> tuple[str, str]:
         """``(mol_id, cell_id)`` of ``attempt_id``, kept after it is settled."""
@@ -495,33 +552,44 @@ class TrainingQueue:
             found = self._attempt(connection, attempt_id)
         return str(found["mol_id"]), str(found["cell_id"])
 
-    def release(self, cell_id: str, *, include_unowned: bool = False) -> list[str]:
-        """Give ``cell_id``'s running molecules back to the queue; return them.
+    def release(
+        self,
+        cell_id: str,
+        *,
+        include_unowned: bool = False,
+        keep: Collection[str] = (),
+    ) -> list[str]:
+        """Give ``cell_id``'s molecules back to the queue; return them.
 
         This is the only way a reservation ends without a result (no lease
         expiry). No rerun is spent: a row returns to ``rerun`` if it had
         failed before, else to ``pending``. ``include_unowned`` also takes
         ``running`` rows with no cell, left by runs from before the cell
-        columns existed. A result that still arrives for a released attempt
-        is handled by the acceptance rules, not refused here.
+        columns existed. ``keep`` names attempts that stay with the cell: a
+        restarting cell keeps the reserve it has on disk. A result that still
+        arrives for a released attempt is handled by the acceptance rules, not
+        refused here.
         """
         now = _now()
-        params = (cell_id, int(include_unowned))
+        params = (cell_id, int(include_unowned), json.dumps(sorted(keep)))
         with self._write() as connection:
             # Attempts first: RETURNING would only show the cleared attempt_id.
             connection.execute(
                 "UPDATE training_attempt SET outcome = 'released', released_at = ?"
                 " WHERE outcome IS NULL AND attempt_id IN ("
-                "  SELECT attempt_id FROM training_queue WHERE status = 'running'"
-                "  AND (cell_id = ? OR (? AND cell_id IS NULL)))",
+                "  SELECT attempt_id FROM training_queue WHERE status IN ('reserved', 'running')"
+                "  AND (cell_id = ? OR (? AND cell_id IS NULL))"
+                "  AND attempt_id NOT IN (SELECT value FROM json_each(?)))",
                 (now, *params),
             )
             rows = connection.execute(
                 "UPDATE training_queue SET"
                 " status = CASE WHEN reruns > 0 THEN 'rerun' ELSE 'pending' END,"
                 " cell_id = NULL, attempt_id = NULL, lease_until = NULL,"
-                " updated_at = ? WHERE status = 'running'"
-                " AND (cell_id = ? OR (? AND cell_id IS NULL)) RETURNING mol_id",
+                " updated_at = ? WHERE status IN ('reserved', 'running')"
+                " AND (cell_id = ? OR (? AND cell_id IS NULL))"
+                " AND (attempt_id IS NULL OR attempt_id NOT IN"
+                "  (SELECT value FROM json_each(?))) RETURNING mol_id",
                 (now, *params),
             ).fetchall()
         return sorted(str(r["mol_id"]) for r in rows)
@@ -605,7 +673,8 @@ class TrainingQueue:
                 " WHERE mol_id = ?",
                 (attempt["mol_id"],),
             ).fetchone()
-            if current["status"] != RUNNING or current["attempt_id"] != attempt_id:
+            held = current["status"] in (RUNNING, RESERVED)
+            if not held or current["attempt_id"] != attempt_id:
                 self._settle(
                     connection, attempt_id, DISCARDED, f"falha tardia: {reason}"
                 )

@@ -6,7 +6,7 @@ const T0 = Date.parse('2026-10-20T10:00:00Z')
 
 function status(job: Partial<TrainingStatus['job']>, queued = 100): TrainingStatus {
   return {
-    progress: { total: 1000, ok: 0, pending: queued, rerun: 0, running: 0, skipped: 0 },
+    progress: { total: 1000, ok: 0, pending: queued, rerun: 0, running: 0, reserved: 0, skipped: 0 },
     job: { state: 'running', pid: 1, started_at: '2026-10-20T10:00:00Z', heartbeat_at: '2026-10-20T10:00:00Z', finished_at: null, workers: 4, limit: 50, done: 0, failed: 0, message: '', stop_requested: false, ...job },
     geometries: 0,
     failures: [],

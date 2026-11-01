@@ -196,10 +196,14 @@ Send = Callable[[dict[str, Any]], Reply]
 def flush(outbox: Outbox, send: Send) -> FlushReport:
     """Send every pending result, oldest first.
 
-    Stops at the first result that must be retried (the central is down or
-    failing: the rest would fail too) or at a refused token.
+    Stops when nothing answers (the rest would fail too) or at a refused
+    token. A result the central answers with a passing error stays for the
+    next round and the others go on: one bad result must not hold back the
+    hundreds a long outage can pile up behind it.
     """
     sent = dead = 0
+    retry = False
+    last_error = ""
     for entry in outbox.pending():
         reply = send(entry.request)
         verdict = classify(reply.status)
@@ -210,14 +214,17 @@ def flush(outbox: Outbox, send: Send) -> FlushReport:
             outbox.kill(entry, reply)
             dead += 1
         else:
-            return FlushReport(
-                sent=sent,
-                dead=dead,
-                retry=verdict is Verdict.RETRY,
-                stop=verdict is Verdict.STOP,
-                last_error=f"{reply.status or 'sem resposta'}: {reply.detail}",
-            )
-    return FlushReport(sent=sent, dead=dead)
+            last_error = f"{reply.status or 'sem resposta'}: {reply.detail}"
+            retry = retry or verdict is Verdict.RETRY
+            if verdict is Verdict.STOP or reply.status is None:
+                return FlushReport(
+                    sent=sent,
+                    dead=dead,
+                    retry=retry,
+                    stop=verdict is Verdict.STOP,
+                    last_error=last_error,
+                )
+    return FlushReport(sent=sent, dead=dead, retry=retry, last_error=last_error)
 
 
 @dataclass

@@ -376,6 +376,7 @@ def _totals(snap: Snapshot) -> Table:
         grid.add_row("sessão", "-", "")
         grid.add_row("hoje", "-", "")
     grid.add_row("", "", "")
+    grid.add_row("reserva", str(snap.state.get("reserve", 0)), "")
     unsent = len(snap.unsent)
     grid.add_row("a enviar", Text(str(unsent), style="yellow" if unsent else "dim"), "")
     grid.add_row(

@@ -170,3 +170,14 @@ def test_files_are_readable_utf8_for_whoever_opens_them(tmp_path: Path) -> None:
     atomic_write_json(tmp_path / "state.json", {"phase": "em admissão"})
 
     assert "em admissão" in (tmp_path / "state.json").read_text(encoding="utf-8")
+
+
+def test_flush_goes_past_a_result_the_central_failed_on(tmp_path: Path) -> None:
+    box = Outbox(tmp_path)
+    box.put("bad", "m0", {"attempt_id": "bad"})
+    box.put("good", "m1", {"attempt_id": "good"})
+
+    report = flush(box, lambda r: Reply(500 if r["attempt_id"] == "bad" else 200, {}))
+
+    assert report.sent == 1 and report.retry and "500" in report.last_error
+    assert [e.attempt_id for e in box.pending()] == ["bad"]

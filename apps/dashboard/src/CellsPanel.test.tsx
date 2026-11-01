@@ -6,14 +6,14 @@ import type { CellSummary, TrainingStatus } from './api'
 const cell: CellSummary = {
   cell_id: 'cell-abc', name: 'PC do Lab', state: 'never_seen', admission: 'pending', admission_note: null, host: null, cores: null,
   workers: null, crest_threads: null, program_versions: {}, refusal: null, created_at: '2026-10-21T00:00:00Z',
-  registered_at: null, last_seen_at: null, revoked_at: null, held: 0,
+  registered_at: null, last_seen_at: null, revoked_at: null, held: 0, reserved: 0,
 }
 
 const idle: TrainingStatus['job'] = { state: 'idle', pid: null, started_at: null, heartbeat_at: null, finished_at: null, workers: 0, limit: null, done: 0, failed: 0, message: '', stop_requested: false }
 
 function training(overrides: Partial<TrainingStatus['activity']> = {}, job: TrainingStatus['job'] = idle): TrainingStatus {
   return {
-    progress: { total: 10, ok: 0, pending: 10, rerun: 0, running: 0, skipped: 0 }, job, geometries: 0, failures: [],
+    progress: { total: 10, ok: 0, pending: 10, rerun: 0, running: 0, skipped: 0, reserved: 0 }, job, geometries: 0, failures: [],
     activity: { in_flight: [], recent: [], mean_elapsed_s: null, ...overrides }, cpu_count: 16,
   }
 }
@@ -210,4 +210,11 @@ test('célula revogada não oferece os passos de reconexão', async () => {
   render(<CellsPanel training={training()} />)
   const row = await screen.findByRole('listitem', { name: 'Célula PC do Lab' })
   expect(within(row).queryByRole('button', { name: 'Conexão caiu?' })).not.toBeInTheDocument()
+})
+
+test('a reserva da célula não vira cartões de worker', async () => {
+  mock([{ ...online, held: 1000, reserved: 998 }])
+  render(<CellsPanel training={training()} />)
+  expect(await screen.findByText('998 na reserva')).toBeTruthy()
+  expect(screen.getByRole('listitem', { name: 'Célula PC do Lab' }).querySelectorAll('.worker-card__slot').length).toBeLessThanOrEqual(2)
 })

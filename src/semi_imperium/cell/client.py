@@ -59,10 +59,15 @@ class CentralClient:
         return self._post("/api/cell/register", body)
 
     def claim(self, count: int) -> Reply:
-        return self._post("/api/cell/claim", {"count": count})
+        return self._post("/api/cell/claim", {"count": count, "reserve": True})
 
-    def heartbeat(self, attempt_ids: list[str]) -> Reply:
-        return self._post("/api/cell/heartbeat", {"attempt_ids": attempt_ids})
+    def heartbeat(
+        self, attempt_ids: list[str], reserved_ids: list[str] | None = None
+    ) -> Reply:
+        return self._post(
+            "/api/cell/heartbeat",
+            {"attempt_ids": attempt_ids, "reserved_ids": reserved_ids or []},
+        )
 
     def result(self, request: dict[str, Any]) -> Reply:
         return self._post("/api/cell/result", request)

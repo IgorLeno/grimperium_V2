@@ -23,6 +23,7 @@ class TrainingProgress(BaseModel):
     pending: int
     rerun: int
     running: int
+    reserved: int
     skipped: int
 
 
@@ -229,6 +230,9 @@ class CellRegisterRequest(BaseModel):
     #: ``probe_programs`` output on the cell (version, sha256, path per program).
     program_versions: dict[str, str]
     protocol_signature: str
+    #: The reserve the cell still has on disk, kept at the central. ``None``:
+    #: a cell without a reserve, everything it held goes back to the queue.
+    keep_attempt_ids: list[str] | None = Field(default=None, max_length=1024)
 
 
 class CellRegisterResponse(BaseModel):
@@ -240,10 +244,14 @@ class CellRegisterResponse(BaseModel):
     lease_s: float
     #: How often the cell should send a heartbeat (well under 90 s).
     heartbeat_s: float
+    #: Molecules the cell should keep, those computing included.
+    reserve_size: int
 
 
 class CellClaimRequest(BaseModel):
-    count: int = Field(ge=1, le=256)
+    count: int = Field(ge=1, le=1024)
+    #: Claim for the reserve; without it, only for the free workers.
+    reserve: bool = False
 
 
 class CellMolecule(BaseModel):
@@ -261,7 +269,10 @@ class CellClaimResponse(BaseModel):
 
 
 class CellHeartbeatRequest(BaseModel):
+    #: What the cell computes now.
     attempt_ids: list[str] = Field(default_factory=list, max_length=256)
+    #: What waits in its reserve; only checked against what it still holds.
+    reserved_ids: list[str] = Field(default_factory=list, max_length=1024)
 
 
 class CellHeartbeatResponse(BaseModel):
@@ -335,6 +346,8 @@ class CellSummary(BaseModel):
     revoked_at: str | None
     #: Molecules reserved to this cell right now.
     held: int
+    #: Of ``held``, those waiting in the reserve (not computing).
+    reserved: int = 0
 
 
 class CellNameRequest(BaseModel):

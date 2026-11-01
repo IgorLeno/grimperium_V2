@@ -154,9 +154,12 @@ Resumo em texto: `celula status`. Log completo em
   (ou reinicie o Windows). Ao voltar, ela se registra de novo, recomeça o
   cálculo interrompido (perda máxima de ~1 h de CREST) e envia o que já
   estava pronto.
-- **Queda de rede**: nada a fazer; ela tenta de novo sozinha.
-- **Computador desligado por muito tempo**: as moléculas dela continuam
-  reservadas. No dashboard, **Devolver à fila** as libera para as outras.
+- **Queda de rede ou da central**: nada a fazer. A célula continua calculando
+  a reserva de até 1.000 moléculas, guarda os resultados e os erros em disco e
+  envia tudo ao reconectar, mesmo se tiver sido reiniciada nesse meio-tempo.
+- **Computador desligado por muito tempo**: a reserva inteira continua presa a
+  ela. No dashboard, **Devolver à fila** as libera para as outras. Em célula
+  ligada, a devolução volta à reserva dela no pedido seguinte.
 - **Atualizar o programa**: baixe um pacote novo e rode o instalador de novo
   (pare a célula antes: `wsl --shutdown`).
 

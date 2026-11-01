@@ -20,6 +20,7 @@ from semi_imperium.cell.loop import (
     read_state,
 )
 from semi_imperium.cell.outbox import Backoff, Outbox
+from semi_imperium.cell.reserve import Reserve
 from semi_imperium.training.worker import WorkerTask
 from tests.cell.conftest import (
     CELL_PROGRAMS,
@@ -79,8 +80,8 @@ def test_a_cell_computes_the_queue_and_reports_each_result(
     register = client.calls[client.names().index("register")][1]
     assert register["workers"] == 2 and register["crest_threads"] == 2
     assert register["program_versions"] == CELL_PROGRAMS
-    # No claim ever asks for more than the free workers.
-    assert all(count <= 2 for name, count in client.calls if name == "claim")
+    # The first claim asks for the whole reserve, not the free workers.
+    assert next(count for name, count in client.calls if name == "claim") == 1000
     assert "heartbeat" in client.names()
     assert Outbox(tmp_path / "celula").counts() == (0, 0)
     state = read_state(tmp_path / "celula")
@@ -116,9 +117,16 @@ def test_results_wait_on_disk_while_the_central_is_unreachable(
     _cell_id, token = central.new_cell()
     tasks = Tasks(threading.Event(), stop_after=3)
     loop, client = _loop(tmp_path, central, token, tasks)
-    client.fail_results = 4
+    client.fail_results = 99
 
     assert loop.run() == EXIT_OK
+
+    assert central.progress().ok == 0
+    assert Outbox(tmp_path / "celula").counts() == (3, 0)
+
+    again, _client, tasks = _restart(tmp_path, central, token, 1)
+    tasks.stop.set()
+    assert again.run() == EXIT_OK
 
     assert central.progress().ok == 3
     assert Outbox(tmp_path / "celula").counts() == (0, 0)
@@ -267,7 +275,7 @@ def test_the_heartbeat_names_every_molecule_in_flight(
     assert states[0]["phase"] == "calculando"
 
 
-def test_stopping_finishes_what_is_running_and_claims_nothing_more(
+def test_stopping_finishes_what_is_running_and_keeps_the_reserve(
     tmp_path: Path, central: Central
 ) -> None:
     _cell_id, token = central.new_cell()
@@ -276,10 +284,10 @@ def test_stopping_finishes_what_is_running_and_claims_nothing_more(
 
     assert loop.run() == EXIT_OK
 
-    claims = client.names().count("claim")
-    assert claims == 1  # the first claim took both workers; nothing after stop
-    assert central.progress().ok == 2 and central.progress().pending == 1
-    assert central.queue.held_attempts(_cell_id) == set()
+    assert len(tasks.seen) == 2  # the two running ones; none started after stop
+    assert central.progress().ok == 2 and central.progress().reserved == 1
+    assert len(central.queue.held_attempts(_cell_id)) == 1
+    assert len(Reserve(tmp_path / "celula")) == 1
 
 
 def test_leftovers_of_an_interrupted_run_are_wiped(
@@ -486,3 +494,136 @@ def test_a_refused_claim_shows_the_cell_blocked(
 
     assert loop.run() == EXIT_OK
     assert read_state(tmp_path / "celula")["admission"] == "blocked"
+
+
+def _restart(
+    tmp_path: Path, central: Central, token: str, stop_after: int
+) -> tuple[CellLoop, SpyClient, Tasks]:
+    tasks = Tasks(threading.Event(), stop_after=stop_after)
+    loop, client = _loop(tmp_path, central, token, tasks)
+    return loop, client, tasks
+
+
+def test_a_lost_central_does_not_stop_the_reserve_nor_a_failure_the_cell(
+    tmp_path: Path,
+) -> None:
+    central = Central(tmp_path, molecules=6)
+    _cell_id, token = central.new_cell()
+    tasks = Tasks(threading.Event(), stop_after=6)
+    tasks.fail = {"m2"}
+    loop, client = _loop(tmp_path, central, token, tasks)
+
+    def drop_after_the_first_claim(name: str, _reply: Any) -> None:
+        if name == "claim":
+            client.offline = True
+
+    client.on_call = drop_after_the_first_claim
+
+    assert loop.run() == EXIT_OK
+
+    # All six computed with no central; nothing reached it.
+    assert sorted(t.mol_id for t in tasks.seen) == [f"m{n}" for n in range(6)]
+    assert central.progress().ok == 0
+    assert Outbox(tmp_path / "celula").counts() == (6, 0)
+    assert len(Reserve(tmp_path / "celula")) == 0
+
+    # Back online, a restart delivers results and the failure's reason.
+    again, _client, _tasks = _restart(tmp_path, central, token, 1)
+    _tasks.stop.set()
+    assert again.run() == EXIT_OK
+    assert central.progress().ok == 5 and central.status("m2") == "rerun"
+
+
+def test_a_restart_with_no_central_computes_the_reserve_on_disk(
+    tmp_path: Path, central: Central
+) -> None:
+    _cell_id, token = central.new_cell()
+    assert SpyClient(central, token).register(REGISTRATION).status == 200
+    held = central.http.post(
+        "/api/cell/claim",
+        json={"count": 3, "reserve": True},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()["molecules"]
+    assert len(held) == 3
+    Outbox(tmp_path / "celula")  # creates the cell's folder
+    Reserve(tmp_path / "celula").add(held)
+
+    loop, client, tasks = _restart(tmp_path, central, token, 3)
+    client.offline = True
+
+    assert loop.run() == EXIT_OK
+
+    assert sorted(t.mol_id for t in tasks.seen) == ["m0", "m1", "m2"]
+    assert "claim" not in client.names()
+
+
+def test_a_restart_keeps_the_reserve_at_the_central(
+    tmp_path: Path, central: Central
+) -> None:
+    cell_id, token = central.new_cell()
+    tasks = Tasks(threading.Event(), stop_after=1)
+    loop, _client = _loop(tmp_path, central, token, tasks)
+    assert loop.run() == EXIT_OK
+    kept = central.queue.held_attempts(cell_id)
+    assert kept
+
+    again, client, _tasks = _restart(tmp_path, central, token, 1)
+    assert again.run() == EXIT_OK
+
+    assert set(client.calls[0][1]["keep_attempt_ids"]) == kept
+    done = {b["attempt_id"] for n, b in client.calls if n == "result"}
+    assert done <= kept  # the same attempts, not new ones
+
+
+def test_each_finished_molecule_is_replaced_in_the_reserve(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("semi_imperium.training.molecule_queue.CELL_RESERVE", 3)
+    central = Central(tmp_path, molecules=6)
+    cell_id, token = central.new_cell()
+    tasks = Tasks(threading.Event(), stop_after=6)
+    loop, client = _loop(tmp_path, central, token, tasks)
+    held: list[int] = []
+
+    def watch_the_cap(name: str, _reply: Any) -> None:
+        if name == "claim":
+            held.append(len(central.queue.held_attempts(cell_id)))
+
+    client.on_call = watch_the_cap
+
+    assert loop.run() == EXIT_OK
+
+    assert central.progress().ok == 6
+    assert max(held) == 3  # never past the reserve, and filled again and again
+    assert client.names().count("claim") > 2
+
+
+def test_what_the_dashboard_gave_back_leaves_the_reserve(
+    tmp_path: Path, central: Central
+) -> None:
+    cell_id, token = central.new_cell()
+    tasks = Tasks(threading.Event(), stop_after=99)
+    tasks.gate = threading.Event()
+    loop, client = _loop(tmp_path, central, token, tasks, workers=1)
+    beats = 0
+    given_back: set[str] = set()
+    left: set[str] = set()
+
+    def give_back_then_finish(name: str, _reply: Any) -> None:
+        nonlocal beats, left
+        if name != "heartbeat":
+            return
+        beats += 1
+        if beats == 1:
+            given_back.update(client.reserved_beats[-1])
+            central.queue.release(cell_id)
+        if beats == 3:
+            left = given_back & set(loop.reserve.ids())
+            tasks.stop.set()
+            tasks.gate.set()  # type: ignore[union-attr]
+
+    client.on_call = give_back_then_finish
+
+    assert loop.run() == EXIT_OK
+    assert given_back and not left
+    assert len(tasks.seen) == 1  # only the one already running

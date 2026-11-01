@@ -144,6 +144,7 @@ def test_progress_counts_the_queue_one_molecule_per_smiles(
         "pending": 3,
         "rerun": 0,
         "running": 0,
+        "reserved": 0,
         "skipped": 0,
     }
     assert not database_path(paths.semi_imperium_store).exists()
