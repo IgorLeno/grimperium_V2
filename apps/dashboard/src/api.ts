@@ -283,3 +283,90 @@ export async function downloadCellPackage(cellId: string, centralUrl: string): P
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
   return filename
 }
+
+export type ModelName = 'krr' | 'xgb' | 'ensemble'
+
+export interface ModelMetrics {
+  rmse: number
+  mae: number
+  r2: number
+  max_error: number
+  mape: number | null
+}
+
+export interface ModelGate {
+  passed: boolean
+  checks: { metric: string; limit: number; ok: boolean }[]
+}
+
+export interface ModelResult {
+  model: ModelName
+  w_krr: number
+  w_xgb: number
+  train: ModelMetrics
+  test: ModelMetrics
+  gate: ModelGate
+  artifact: string
+}
+
+export interface ModelRun {
+  id: string
+  state: 'queued' | 'running' | 'finished' | 'failed' | 'cancelled' | 'stale'
+  phase: string
+  message: string
+  created_at: string
+  finished_at: string | null
+  request: { models: ModelName[]; w_krr: number }
+  dataset: {
+    n_total: number
+    n_train: number
+    n_test: number
+    signature: string
+    other_signatures: number
+    feature_schema_id: string
+    n_features: number
+    nheavy_min: number
+    nheavy_max: number
+    descriptors_failed_now: number
+  } | null
+  baseline_pm7: ModelMetrics | null
+  results: ModelResult[]
+}
+
+export interface ModelReadiness {
+  finished: number
+  usable: number
+  descriptors_ready: number
+  descriptors_failed: number
+  other_signatures: number
+  signature: string | null
+  train: number
+  test: number
+  nheavy_min: number | null
+  nheavy_max: number | null
+  min_molecules: number
+  domain_nheavy_max: number
+  can_train: boolean
+}
+
+export interface ModelOverview {
+  readiness: ModelReadiness
+  runs: ModelRun[]
+}
+
+export interface ModelTestPoint {
+  mol_id: string
+  smiles: string
+  nheavy: number
+  cbs: number
+  pm7: number
+  predicted: number
+}
+
+export interface ModelRunDetails {
+  run: ModelRun
+  details: Partial<Record<ModelName, {
+    points: ModelTestPoint[]
+    by_nheavy: { nheavy: number; n: number; mean: number; mean_abs: number }[]
+  }>>
+}

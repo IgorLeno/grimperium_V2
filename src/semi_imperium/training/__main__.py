@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -12,20 +11,13 @@ from pathlib import Path
 from semi_imperium.training.db import database_path
 from semi_imperium.training.job_state import JobAlreadyRunning, JobState
 from semi_imperium.training.molecule_queue import CbsReadError, read_progress
+from semi_imperium.training.program_info import FIXED_ENV, fixed_env_bin
 from semi_imperium.training.runner import RunSettings, run_training
 
 # src/semi_imperium/training/__main__.py -> repository root
 _ROOT = Path(__file__).resolve().parents[3]
 
-# Fixed environment from environment.yml / conda-lock.yml. Using it by default
-# keeps a `dnf upgrade` from swapping CREST, xtb or MOPAC under a running queue.
-FIXED_ENV = "grimperium-quimica"
 _PROGRAMS = ("crest", "xtb", "mopac")
-
-
-def _fixed_env_bin() -> Path:
-    root = os.environ.get("MAMBA_ROOT_PREFIX") or str(Path.home() / "micromamba")
-    return Path(root) / "envs" / FIXED_ENV / "bin"
 
 
 def _executables(bin_dir: Path | None) -> dict[str, str]:
@@ -39,7 +31,7 @@ def _executables(bin_dir: Path | None) -> dict[str, str]:
         if missing:
             raise FileNotFoundError(f"{bin_dir} não tem: {', '.join(missing)}")
         return {name: str(bin_dir / name) for name in _PROGRAMS}
-    fixed = _fixed_env_bin()
+    fixed = fixed_env_bin()
     if all((fixed / name).is_file() for name in _PROGRAMS):
         return {name: str(fixed / name) for name in _PROGRAMS}
     print(

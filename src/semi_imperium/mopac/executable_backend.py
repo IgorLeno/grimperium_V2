@@ -284,6 +284,39 @@ class MopacExecutableBackend:
             execution_error=execution_error,
         )
 
+    def single_point(
+        self,
+        *,
+        hamiltonian: str,
+        geometry: ConformerGeometry,
+        attempt_id: str,
+    ) -> tuple[Path | None, str | None]:
+        """Run 1SCF on a frozen geometry; returns ``(output_path, error)``."""
+        method = _normalize_hamiltonian(hamiltonian)
+        input_path = self._attempt_dir(method, attempt_id) / "single_point.mop"
+        output_path = input_path.with_suffix(".out")
+        _write_mopac_input(
+            input_path,
+            geometry,
+            keywords=(
+                method,
+                "1SCF",
+                "PRECISE",
+                f"SCFCRT={self.settings.scf_convergence:.1e}",
+            ),
+            title=f"{attempt_id} single point",
+            optimize=False,
+            charge=self.settings.charge,
+            multiplicity=self.settings.multiplicity,
+        )
+        error = self._execute(input_path, output_path)
+        if error is not None:
+            return None, error
+        output = output_path.read_text(encoding="utf-8", errors="replace")
+        if "MOPAC DONE" not in output.upper():
+            return None, "MOPAC single point output has no completion marker"
+        return output_path, None
+
     def _attempt_dir(self, hamiltonian: str, attempt_id: str) -> Path:
         _require_safe_component(attempt_id, label="attempt_id")
         path = (

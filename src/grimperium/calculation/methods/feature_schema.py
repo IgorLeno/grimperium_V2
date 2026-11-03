@@ -6,10 +6,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 
-from grimperium.ml.features import FEATURE_COLUMNS
+from grimperium.ml.features import FEATURE_COLUMNS, FEATURE_COLUMNS_V2
 
 FEATURE_SCHEMA_ID = "grimperium_dhf_v1"
 FEATURE_SCHEMA_HASH = "623d64b75be5f6e68930e432745659abcf0bb5e23633586b58a5a1a9a95d9c56"
+
+FEATURE_SCHEMA_V2_ID = "grimperium_dhf_v2"
+FEATURE_SCHEMA_V2_HASH = (
+    "96db223809a562472e440c069043ff794b22be6393c9f0fedfee05a4b8757fe4"
+)
 
 
 @dataclass(frozen=True)
@@ -31,7 +36,12 @@ _FEATURE_SCHEMAS: dict[str, FeatureSchemaDefinition] = {
         schema_id=FEATURE_SCHEMA_ID,
         columns=tuple(FEATURE_COLUMNS),
         schema_hash=FEATURE_SCHEMA_HASH,
-    )
+    ),
+    FEATURE_SCHEMA_V2_ID: FeatureSchemaDefinition(
+        schema_id=FEATURE_SCHEMA_V2_ID,
+        columns=tuple(FEATURE_COLUMNS_V2),
+        schema_hash=FEATURE_SCHEMA_V2_HASH,
+    ),
 }
 
 

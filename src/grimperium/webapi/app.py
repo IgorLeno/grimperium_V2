@@ -8,7 +8,14 @@ from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 
-from grimperium.webapi import cell_package, cells, profiles, readers, training
+from grimperium.webapi import (
+    cell_package,
+    cells,
+    model_runs,
+    profiles,
+    readers,
+    training,
+)
 from grimperium.webapi.config import DashboardPaths
 from grimperium.webapi.models import (
     CellAdmissionRequest,
@@ -23,6 +30,10 @@ from grimperium.webapi.models import (
     ExperimentalComparison,
     ExperimentalSummary,
     Health,
+    ModelOverview,
+    ModelRun,
+    ModelRunDetails,
+    ModelRunRequest,
     TablePage,
     TrainingStartRequest,
     TrainingStatus,
@@ -36,6 +47,7 @@ def create_app(
     launcher: training.Launcher | None = None,
     wheel_builder: cell_package.WheelBuilder | None = None,
     central_programs: cells.ProgramsProbe | None = None,
+    model_launcher: model_runs.Launcher | None = None,
 ) -> FastAPI:
     """Build the app; ``paths`` defaults to the datasets of this checkout.
 
@@ -44,6 +56,7 @@ def create_app(
     """
     files = paths or DashboardPaths.default()
     dispatch = launcher or training.default_launcher
+    dispatch_model = model_launcher or model_runs.default_launcher
     build_wheel = wheel_builder or cell_package.build_wheel_from_head
     probe_central = central_programs or cells.default_central_programs
     app = FastAPI(title="Grimperium dashboard API", version="0.1.0")
@@ -123,6 +136,26 @@ def create_app(
     @app.post("/api/training/stop", dependencies=[Depends(require_local_origin)])
     def training_stop() -> TrainingStatus:
         return training.stop(files)
+
+    # "training" above is the PM7 queue; the Delta Learning models live here.
+    @app.get("/api/model/overview")
+    def model_overview() -> ModelOverview:
+        return model_runs.overview(files)
+
+    @app.post("/api/model/runs", dependencies=[Depends(require_local_origin)])
+    def model_run_start(body: ModelRunRequest) -> ModelRun:
+        return model_runs.start(files, body, dispatch_model)
+
+    @app.get("/api/model/runs/{run_id}")
+    def model_run_details(run_id: str) -> ModelRunDetails:
+        return model_runs.details(files, run_id)
+
+    @app.post(
+        "/api/model/runs/{run_id}/cancel",
+        dependencies=[Depends(require_local_origin)],
+    )
+    def model_run_cancel(run_id: str) -> ModelRun:
+        return model_runs.cancel(files, run_id)
 
     # The cells themselves talk to ``cells.create_cell_app`` on another port;
     # these routes are the dashboard's view of them and stay local.

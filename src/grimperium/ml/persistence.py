@@ -77,6 +77,7 @@ def save_model(bundle: dict[str, Any], path: Path | str) -> None:
             FEATURE_SCHEMA_HASH,
         ),
         "feature_columns": bundle.get("feature_columns", list(schema.columns)),
+        "protocol_signature": bundle.get("protocol_signature"),
     }
     joblib.dump(payload, path)
     logger.info("Model saved to %s (version %s)", path, MODEL_VERSION)
@@ -171,4 +172,5 @@ def load_model_metadata(path: Path | str) -> DictStrAny:
         "feature_schema_id": bundle.get("feature_schema_id"),
         "feature_schema_hash": bundle.get("feature_schema_hash"),
         "feature_columns": bundle.get("feature_columns"),
+        "protocol_signature": bundle.get("protocol_signature"),
     }

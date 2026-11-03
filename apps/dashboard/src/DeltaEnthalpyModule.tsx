@@ -19,7 +19,7 @@ export function DeltaEnthalpyModule({ view, onNavigate }: ModuleViewProps) {
     case 'calc': return (
       <ComingSoonView eyebrow="Prever ΔH · Grimperium" title="Preveja uma molécula" accent="pelo nome."
         lead="Você dará o nome; a rotina reaproveita o valor já calculado ou roda o protocolo e aplica a correção do modelo treinado."
-        depends="Depende de Treinar modelo: o modelo corrigido ainda não existe." />
+        depends="Depende da previsão pelo protocolo 2: os modelos já podem ser treinados, mas a rotina de uma molécula nova ainda não usa esse protocolo." />
     )
     default: return <SummaryView onNavigate={onNavigate} />
   }

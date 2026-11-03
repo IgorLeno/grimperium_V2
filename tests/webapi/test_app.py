@@ -265,7 +265,7 @@ def test_non_numeric_value_is_reported(paths: DashboardPaths) -> None:
     assert "H298_cbs" in response.json()["detail"]
 
 
-def test_only_the_training_and_cell_routes_accept_writes(
+def test_only_the_training_model_and_cell_routes_accept_writes(
     paths: DashboardPaths,
 ) -> None:
     app = create_app(paths)
@@ -278,6 +278,8 @@ def test_only_the_training_and_cell_routes_accept_writes(
     assert writers == {
         "/api/training/start",
         "/api/training/stop",
+        "/api/model/runs",
+        "/api/model/runs/{run_id}/cancel",
         "/api/cells",
         "/api/cells/{cell_id}/rename",
         "/api/cells/{cell_id}/release",

@@ -719,6 +719,19 @@ button.choice-card:hover:not(:disabled) { transform: translateY(-2px); border-co
 .training-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
 .training-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .training-controls label { display: grid; gap: 4px; font-size: 0.9rem; }
+.model-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.model-picker legend { margin-bottom: .5rem; font-weight: 650; }
+.model-picker label { display: flex; gap: .55rem; align-items: start; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }
+.model-picker small { display: block; color: var(--text-muted); }
+.model-weight { display: grid; gap: 4px; max-width: 24rem; margin-bottom: 1rem; font-size: .9rem; }
+.model-table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.model-table th, .model-table td { padding: .5rem .6rem; border-bottom: 1px solid var(--border); text-align: left; }
+.model-table button { all: unset; cursor: pointer; font-weight: 650; text-decoration: underline; }
+.model-table button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.model-table tr[aria-current='true'] { background: var(--accent-soft); }
+.model-table__scroll { overflow-x: auto; }
+.gate-list { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; padding: 0; list-style: none; }
+.gate-list li { padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--border); font-size: .82rem; }
 .training-failures { list-style: none; padding: 0; display: grid; gap: 6px; }
 .training-failures li { display: flex; gap: 10px; flex-wrap: wrap; }
 

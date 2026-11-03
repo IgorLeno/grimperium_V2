@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- **Treinar modelo no painel:** a aba deixou de ser explicativa. Escolhe KRR, XGBoost e Conjunto (com pesos), treina em processo separado e compara rodadas contra o PM7 puro, com portão de qualidade, paridade, erro por tamanho e maiores erros. API em `/api/model/*`; CLI em `python -m grimperium.ml.training_run`.
+- **Treino sobre o protocolo 2:** `training.sqlite3` é a fonte dos dados, com divisão treino/teste fixa por `mol_id` e bundle com `protocol_signature`. Rodadas ficam em `data/semi_imperium/model_runs/`.
+- **Descritores na central:** tabela `final_descriptors`, preenchida no início do treino com PM7 1SCF sobre a geometria final; as células não mudam.
+- **Schema `grimperium_dhf_v2` (26 colunas):** sem dados do CREST nem `mopac_gradient_norm`/`mopac_num_scf_cycles`, que dependem do caminho da otimização.
+
+### Changed
+
+- `DeltaLearningEnsemble` não ajusta modelo de peso zero.
+
+### Fixed
+
+- HOMO/LUMO de radicais no formato `ALPHA/BETA SOMO LUMO` do MOPAC 23 agora são lidos.
+
+
+### Added
 - **Reserva de 1.000 moléculas por célula** (2026-11-01)
   - Motivo: a central caiu de 25/10 a 31/10 (151 h) e `pc_elias` ficou parada
     depois de terminar as 2 moléculas que tinha.

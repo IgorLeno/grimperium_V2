@@ -48,6 +48,24 @@ FEATURE_COLUMNS: list[str] = [
 ]
 
 
+#: Protocol-2 schema: only what every finished molecule has and what a new
+#: prediction can reproduce. CREST counts and timings are not stored (and the
+#: time depends on the computer); the gradient norm and SCF cycles describe the
+#: optimization path, so a 1SCF on the final geometry cannot reproduce them.
+FEATURE_COLUMNS_V2: list[str] = [
+    column
+    for column in FEATURE_COLUMNS
+    if column
+    not in {
+        "crest_conformers_generated",
+        "num_conformers_selected",
+        "crest_time_s",
+        "mopac_gradient_norm",
+        "mopac_num_scf_cycles",
+    }
+]
+
+
 class FeaturePipeline:
     """Extract and impute feature columns from a DataFrame.
 
