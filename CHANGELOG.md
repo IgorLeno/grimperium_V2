@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   O `painel.sh` gerado pelo instalador agora usa `xterm-256color` nesse caso e,
   se o painel sair com erro ou em menos de 5 s, mostra o código e espera Enter.
   Células já instaladas precisam de um pacote novo.
+- **Atalho do painel aponta para `cmd.exe`:** no `pc_elias`, o atalho direto
+  para o `wsl.exe` seguia só piscando, mesmo com o `painel.sh` novo; o mesmo
+  comando via `cmd /c wsl.exe ...` abre o painel ao vivo. O
+  `configurar-windows.ps1` passa a criar o atalho assim.
 - HOMO/LUMO de radicais no formato `ALPHA/BETA SOMO LUMO` do MOPAC 23 agora são lidos.
 
 
