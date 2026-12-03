@@ -36,7 +36,9 @@ class CellConfig:
     workers: int | None = None
     #: Folder with crest, xtb and mopac; ``None``: the fixed environment.
     bin_dir: Path | None = None
-    crest_timeout_s: float = 3600.0
+    #: 2 days: large molecules need many hours of CREST; the limit only
+    #: catches a CREST that hangs (decision of 2026-12-03, was 1 h).
+    crest_timeout_s: float = 172800.0
     mopac_timeout_s: float = 900.0
     keep_artifacts: bool = False
 
@@ -125,7 +127,7 @@ def load_config(path: Path) -> CellConfig:
             crest_threads=int(data.get("crest_threads", 4)),
             workers=None if data.get("workers") is None else int(data["workers"]),
             bin_dir=_optional_path(data.get("bin_dir")),
-            crest_timeout_s=float(data.get("crest_timeout_s", 3600.0)),
+            crest_timeout_s=float(data.get("crest_timeout_s", 172800.0)),
             mopac_timeout_s=float(data.get("mopac_timeout_s", 900.0)),
             keep_artifacts=bool(data.get("keep_artifacts", False)),
         )

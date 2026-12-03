@@ -65,7 +65,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("--workers", type=int, default=3)
     run.add_argument("--limit", type=int, default=None)
     run.add_argument("--crest-threads", type=int, default=4)
-    run.add_argument("--crest-timeout", type=float, default=3600.0)
+    run.add_argument("--crest-timeout", type=float, default=172800.0)
     run.add_argument("--mopac-timeout", type=float, default=900.0)
     run.add_argument("--keep-artifacts", action="store_true")
     run.add_argument(

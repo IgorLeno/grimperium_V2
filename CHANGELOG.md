@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `DeltaLearningEnsemble` não ajusta modelo de peso zero.
+- **Timeout do CREST de 1 h para 2 dias (172.800 s)** nas células
+  (`CellConfig`, padrão do `config.json`) e na central (`RunSettings`,
+  `--crest-timeout`). Moléculas grandes falhavam por timeout; o limite agora
+  só pega um CREST travado. Não entra na assinatura do protocolo. Células
+  instaladas só pegam o valor novo com um pacote novo.
 
 ### Fixed
 

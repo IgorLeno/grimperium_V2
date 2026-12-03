@@ -40,6 +40,22 @@ def test_a_minimal_config_works_in_its_own_folder(tmp_path: Path) -> None:
     assert token not in repr(config)
 
 
+def test_crest_may_run_two_days_on_cells_and_at_the_central(tmp_path: Path) -> None:
+    # Large molecules need many hours of CREST; one hour failed them (2026-12-03).
+    from semi_imperium.training.runner import RunSettings
+
+    two_days = 2 * 24 * 3600.0
+    path = _write(
+        tmp_path / "config.json",
+        {"central_url": "http://100.64.0.1:8100", "token": "t"},
+    )
+
+    assert load_config(path).crest_timeout_s == two_days
+    assert CellConfig(central_url="http://x", token="t").crest_timeout_s == two_days
+    run = RunSettings(cbs_csv=tmp_path, store_root=tmp_path, work_dir=tmp_path)
+    assert run.crest_timeout_s == two_days
+
+
 def test_a_config_others_can_read_is_refused(tmp_path: Path) -> None:
     path = _write(
         tmp_path / "config.json",

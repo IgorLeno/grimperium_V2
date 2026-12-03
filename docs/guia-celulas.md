@@ -152,7 +152,8 @@ Resumo em texto: `celula status`. Log completo em
 - **A célula travou ou parou**: no PowerShell da célula,
   `wsl --shutdown` e depois `Start-ScheduledTask -TaskName 'Grimperium Celula'`
   (ou reinicie o Windows). Ao voltar, ela se registra de novo, recomeça o
-  cálculo interrompido (perda máxima de ~1 h de CREST) e envia o que já
+  cálculo interrompido (o CREST em andamento recomeça do zero; o limite
+  dele é de 2 dias) e envia o que já
   estava pronto.
 - **Queda de rede ou da central**: nada a fazer. A célula continua calculando
   a reserva de até 1.000 moléculas, guarda os resultados e os erros em disco e
