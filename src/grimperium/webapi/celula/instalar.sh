@@ -156,7 +156,19 @@ cat > "$CELULA/painel.sh" <<PAINEL
 #!/usr/bin/env bash
 # Chamado pelo atalho "Grimperium Célula" da Área de Trabalho: só lê os
 # arquivos da célula; fechar a janela não para o cálculo.
-exec "$CELULA/venv/bin/celula" --config "$CELULA/config.json" painel
+# Aberto pelo atalho, o wsl.exe pode chegar sem TERM ou com TERM=dumb: o
+# painel então desenha uma vez e sai, e a janela só pisca.
+case "\${TERM:-}" in ""|dumb|unknown) export TERM=xterm-256color ;; esac
+inicio=\$SECONDS
+"$CELULA/venv/bin/celula" --config "$CELULA/config.json" painel
+codigo=\$?
+# Saída com erro ou logo de cara: segura a janela para dar para ler.
+if [ "\$codigo" -ne 0 ] || [ \$((SECONDS - inicio)) -lt 5 ]; then
+    echo
+    echo "O painel fechou (código \$codigo). Log: $CELULA/celula.log"
+    read -r -p "Pressione Enter para fechar esta janela. " _
+fi
+exit "\$codigo"
 PAINEL
 chmod 755 "$CELULA/painel.sh"
 ln -sf "$CELULA/venv/bin/celula" "$BIN/celula"

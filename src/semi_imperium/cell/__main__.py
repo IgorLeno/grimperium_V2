@@ -131,6 +131,7 @@ def _status(config: CellConfig) -> int:
                 f"hoje {totals.get('day_ok', 0)} ok, "
                 f"{totals.get('day_failed', 0)} falhas"
             )
+        print(f"  reserva: {state.get('reserve', 0)} moléculas")
         if state.get("last_error"):
             print(f"  último erro: {state['last_error']}")
         for busy in state.get("busy") or []:

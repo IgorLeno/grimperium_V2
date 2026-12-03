@@ -68,7 +68,8 @@ class RunSettings:
     xtb_executable: str = "xtb"
     mopac_executable: str = "mopac"
     crest_threads: int = 4
-    crest_timeout_s: float = 3600.0
+    #: 2 days, same as the cells (decision of 2026-12-03, was 1 h).
+    crest_timeout_s: float = 172800.0
     mopac_timeout_s: float = 900.0
     max_reruns: int = 3
     keep_artifacts: bool = False

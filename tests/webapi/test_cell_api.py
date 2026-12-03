@@ -494,3 +494,67 @@ def test_a_restart_hands_unfinished_references_again(admission_env: Env) -> None
     assert env.register(headers, workers=5).status_code == 200
     again = env.claim(headers, 5).json()["molecules"]
     assert [m["mol_id"] for m in again] == list(ADMISSION_REFERENCES[1:])
+
+
+# ------------------------------------------------------------- reserve
+def _claim_reserve(env: Env, headers: dict[str, str], count: int) -> Any:
+    return env.client.post(
+        "/api/cell/claim", json={"count": count, "reserve": True}, headers=headers
+    )
+
+
+def test_a_reserve_claim_goes_past_the_workers_and_stays_out_of_flight(
+    env: Env,
+) -> None:
+    cell_id, headers = env.ready_cell()
+
+    molecules = _claim_reserve(env, headers, 3).json()["molecules"]
+
+    assert len(molecules) == 3  # 2 workers
+    assert env.queue.reserved_count(cell_id) == 3
+
+
+def test_a_claim_without_reserve_still_stops_at_the_workers(env: Env) -> None:
+    _, headers = env.ready_cell()
+    assert len(env.claim(headers, 3).json()["molecules"]) == 2
+
+
+def test_registration_says_the_reserve_size(env: Env) -> None:
+    _, headers = env.new_cell()
+    assert env.register(headers).json()["reserve_size"] == 1000
+
+
+def test_registering_keeps_only_the_reserve_the_cell_names(env: Env) -> None:
+    cell_id, headers = env.ready_cell()
+    kept, lost = _claim_reserve(env, headers, 2).json()["molecules"]
+
+    reply = env.register(headers, keep_attempt_ids=[kept["attempt_id"]])
+
+    assert reply.json()["released"] == [lost["mol_id"]]
+    assert env.queue.held_attempts(cell_id) == {kept["attempt_id"]}
+
+
+def test_a_refused_registration_keeps_nothing(env: Env) -> None:
+    cell_id, headers = env.ready_cell()
+    (held, *_) = _claim_reserve(env, headers, 1).json()["molecules"]
+
+    reply = env.register(
+        headers, keep_attempt_ids=[held["attempt_id"]], protocol_signature="other"
+    )
+
+    assert reply.status_code == 409
+    assert env.queue.held_attempts(cell_id) == set()
+
+
+def test_the_heartbeat_reports_a_reserve_given_back(env: Env) -> None:
+    cell_id, headers = env.ready_cell()
+    (held, *_) = _claim_reserve(env, headers, 1).json()["molecules"]
+    env.queue.release(cell_id)
+
+    reply = env.client.post(
+        "/api/cell/heartbeat",
+        json={"reserved_ids": [held["attempt_id"]]},
+        headers=headers,
+    )
+
+    assert reply.json() == {"renewed": 0, "not_held": [held["attempt_id"]]}

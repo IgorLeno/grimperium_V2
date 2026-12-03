@@ -14,6 +14,7 @@ package list (``conda-meta``: name, version and build of each package).
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -22,6 +23,10 @@ from pathlib import Path
 
 ProgramProbe = Callable[[Mapping[str, str]], dict[str, str]]
 
+# Fixed environment from environment.yml / conda-lock.yml. Using it by default
+# keeps a `dnf upgrade` from swapping CREST, xtb or MOPAC under a running queue.
+FIXED_ENV = "grimperium-quimica"
+
 UNAVAILABLE = "unavailable"
 UNKNOWN = "unknown"
 
@@ -29,6 +34,12 @@ UNKNOWN = "unknown"
 # mopac: "MOPAC version 23.2.2".
 _VERSION = re.compile(r"\bversion\s+(\d+(?:\.\d+)*)", re.IGNORECASE)
 _VERSION_TIMEOUT_S = 30.0
+
+
+def fixed_env_bin() -> Path:
+    """Folder of the fixed environment's programs (it may not exist here)."""
+    root = os.environ.get("MAMBA_ROOT_PREFIX") or str(Path.home() / "micromamba")
+    return Path(root) / "envs" / FIXED_ENV / "bin"
 
 
 def _sha256(path: Path) -> str:

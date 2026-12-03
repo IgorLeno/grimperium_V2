@@ -221,6 +221,7 @@ function QueuePanel({ data }: { data: TrainingStatus }) {
   const segments = [
     { key: 'ok', label: 'Concluídas', count: progress.ok, className: 'training-bar__ok' },
     { key: 'run', label: 'Em execução', count: progress.running, className: 'training-bar__run' },
+    { key: 'reserved', label: 'Reservadas às células', count: progress.reserved, className: 'training-bar__queue' },
     { key: 'queue', label: 'Na fila', count: queued, className: 'training-bar__queue' },
     { key: 'skip', label: 'Descartadas', count: progress.skipped, className: 'training-bar__skip' },
   ]

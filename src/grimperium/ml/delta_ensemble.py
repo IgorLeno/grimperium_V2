@@ -86,8 +86,11 @@ class DeltaLearningEnsemble:
         Returns:
             self
         """
-        self.krr.fit(X, y)
-        self.xgb.fit(X, y)
+        # A zero-weight model never contributes, and KRR is O(n³) to fit.
+        if self.w_krr > 0:
+            self.krr.fit(X, y)
+        if self.w_xgb > 0:
+            self.xgb.fit(X, y)
         self.is_fitted = True
         return self
 
@@ -106,10 +109,11 @@ class DeltaLearningEnsemble:
         if not self.is_fitted:
             raise ValueError("Ensemble not fitted. Call fit() first.")
 
-        krr_pred: MatrixFloat = self.krr.predict(X)
-        xgb_pred: MatrixFloat = self.xgb.predict(X)
-
-        ensemble_pred: MatrixFloat = self.w_krr * krr_pred + self.w_xgb * xgb_pred
+        ensemble_pred: MatrixFloat = np.zeros(X.shape[0], dtype=np.float64)
+        if self.w_krr > 0:
+            ensemble_pred = ensemble_pred + self.w_krr * self.krr.predict(X)
+        if self.w_xgb > 0:
+            ensemble_pred = ensemble_pred + self.w_xgb * self.xgb.predict(X)
         return ensemble_pred
 
     def predict_individual(self, X: MatrixFloat) -> tuple[MatrixFloat, MatrixFloat]:

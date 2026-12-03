@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { TrainingView } from './TrainingView'
 import type { TrainingStatus } from './api'
 
-const progress = { total: 27335, ok: 10, pending: 21000, rerun: 3, running: 1, skipped: 29 }
+const progress = { total: 27335, ok: 10, pending: 21000, rerun: 3, running: 1, skipped: 29, reserved: 0 }
 const idle: TrainingStatus['job'] = { state: 'idle', pid: null, started_at: null, heartbeat_at: null, finished_at: null, workers: 0, limit: null, done: 0, failed: 0, message: '', stop_requested: false }
 
 function status(overrides: Partial<TrainingStatus> = {}): TrainingStatus {

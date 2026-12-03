@@ -27,7 +27,7 @@ export function runStats(data: TrainingStatus, now: number): RunStats | null {
   const end = job.finished_at && !['running', 'stopping'].includes(job.state) ? Date.parse(job.finished_at) : now
   const processed = job.done + job.failed
   // A rodada vai até o limite ou até esvaziar a fila, o que vier primeiro.
-  const untilEmpty = processed + progress.pending + progress.rerun + progress.running
+  const untilEmpty = processed + progress.pending + progress.rerun + progress.reserved + progress.running
   const target = Math.max(processed, Math.min(job.limit ?? untilEmpty, untilEmpty))
   const elapsedS = seconds(job.started_at, end)
   const perHour = processed > 0 && elapsedS > 0 ? (processed * 3600) / elapsedS : null

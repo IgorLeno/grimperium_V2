@@ -312,7 +312,7 @@ export function SizeErrorChart({ data, height = 280 }: { data: SizeDatum[]; heig
           <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} />
           <Tooltip content={Content} cursor={{ fill: 'var(--hover-wash)' }} />
           <ReferenceLine y={0} stroke={chrome.axis} />
-          <Bar dataKey="mean_abs" fill={series[0]} radius={[4, 4, 0, 0]} maxBarSize={28} />
+          <Bar dataKey="mean_abs" fill={series[0]} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
           <Line dataKey="mean" stroke={series[1]} strokeWidth={2} dot={{ r: 3, fill: series[1], stroke: 'var(--surface-1)', strokeWidth: 2 }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>

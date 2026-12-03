@@ -68,8 +68,8 @@ Menu superior com submenu (definido em `src/modules.ts`):
 | **Dados** | **Experimental** | O que é a tabela; distribuições; comparação CBS × experimental (concordância, paridade, erro por tamanho e fonte); tabela completa pesquisável. | `data/experimental.csv`, `data/experimental_vs_cbs.csv` |
 | | **CBS** | O que é a referência CBS; entalpia, tamanho, elementos, correção CBS − B3LYP, spin/carga, SMILES repetidos; tabela completa. | `data/cbs_referencia.csv` |
 | **Treinamento** | — | Rotina Semi-Imperium (protocolo 2): barra de andamento contra o total da fila (uma molécula por SMILES do CBS), iniciar/parar com moléculas em paralelo e limite, falhas recentes com o motivo. Atualiza a cada 5 s. | `/api/training/status`, `/api/training/start`, `/api/training/stop` |
-| **Delta Learning** | — | Explica as etapas do treino do modelo Δ e o portão de qualidade. Ainda sem execução no painel. | — |
-| **Cálculo** | — | "Em breve": cálculo de uma molécula pelo nome (Grimperium), depende do Delta Learning. | — |
+| **Treinar modelo** | — | Seleção de KRR, XGBoost e Conjunto (com pesos), treino em processo separado, histórico comparado ao PM7 puro, portão de qualidade, paridade, erro por tamanho e maiores erros. | `/api/model/*` |
+| **Cálculo** | — | "Em breve": cálculo de uma molécula pelo nome (Grimperium), depende da previsão pelo protocolo 2. | — |
 
 Cada gráfico traz um bloco **“Como ler”** em linguagem simples. Os CSVs
 ficam fora do Git; sem eles, a aba correspondente explica onde copiar o
@@ -107,8 +107,10 @@ outra pasta no formato do repositório (usado para ensaiar em uma cópia dos dad
 | `GET /api/tables/{exp,cbs}/rows?q=&offset=&limit=&sort=&desc=` | Linhas paginadas (máx. 200) com busca e ordenação |
 | `GET /api/training/status` | Andamento da fila (SQLite), estado do job, geometrias guardadas e falhas recentes |
 | `POST /api/training/start` · `/stop` | Inicia (`workers` 1–8, `limit` opcional) ou pede parada; só origens locais; 409 se já há job vivo |
+| `GET /api/model/overview` · `/api/model/runs/{id}` | Dados disponíveis, rodadas e pontos de teste de uma rodada |
+| `POST /api/model/runs` · `/api/model/runs/{id}/cancel` | Inicia ou cancela um treino de modelo; só origens locais; 409 se já há treino vivo ou faltam moléculas |
 
-Fora `POST /api/training/start` e `/stop`, todas as rotas são `GET`; `tests/webapi/test_app.py` garante isso.
+As rotas de escrita são só as de treinamento, modelo e células; `tests/webapi/test_app.py` garante isso.
 
 ## Verificação
 

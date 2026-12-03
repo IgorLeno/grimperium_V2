@@ -15,9 +15,9 @@ vi.mock('recharts', () => {
 })
 
 const progress = {
-  queue: { total: 4, ok: 2, pending: 1, rerun: 0, running: 0, skipped: 1 },
+  queue: { total: 4, ok: 2, pending: 1, rerun: 0, running: 0, reserved: 0, skipped: 1 },
   semi_imperium: { path: '/data/store', exists: true, molecules: 1, runs: 2,
-    calculations: 3, states: { pending: 1, running: 0, verified: 0, unverified: 0, saddle: 0, failed: 2 } },
+    calculations: 3, states: { pending: 1, running: 0, reserved: 0, verified: 0, unverified: 0, saddle: 0, failed: 2 } },
 }
 const summary = { path: '/data/exp.csv', rows: 4,
   by_source: { atct: 2, 'nist:gas': 2 }, by_source_family: { atct: 2, nist: 2 },
@@ -133,7 +133,7 @@ test('informa quando a API está indisponível e permite reconectar', async () =
 
 test('mostra estados vazios da fila e do store', async () => {
   mockApi({ '/api/dataset/progress': () => json({
-    queue: { total: 0, ok: 0, pending: 0, rerun: 0, running: 0, skipped: 0 },
+    queue: { total: 0, ok: 0, pending: 0, rerun: 0, running: 0, reserved: 0, skipped: 0 },
     semi_imperium: { ...progress.semi_imperium, exists: false, calculations: 0, states: {} },
   }) })
   renderDeltaEnthalpy()

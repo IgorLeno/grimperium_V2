@@ -181,6 +181,21 @@ def _parse_out_file(out_content: str) -> dict[str, Any]:
         except ValueError:
             LOG.warning("Failed to parse LUMO (variant 3)")
 
+    # Variant 4: open-shell, one line per spin (MOPAC 23)
+    #   "ALPHA SOMO LUMO (EV) = -9.044 4.248" / "BETA  SOMO LUMO (EV) = -12.071 0.892"
+    if _homo is None or _lumo is None:
+        spins = re.findall(
+            r"(?:ALPHA|BETA)\s+SOMO\s+LUMO\s*\(EV\)\s*=\s*"
+            r"([-+]?\d+\.?\d*)\s+([-+]?\d+\.?\d*)",
+            out_content,
+            re.IGNORECASE,
+        )
+        if spins:
+            if _homo is None:
+                _homo = max(float(somo) for somo, _ in spins)
+            if _lumo is None:
+                _lumo = min(float(lumo) for _, lumo in spins)
+
     # Store results and compute GAP with validation
     if _homo is not None:
         result["mopac_homo_ev"] = _homo

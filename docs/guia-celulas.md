@@ -140,6 +140,10 @@ O painel se redesenha a cada segundo e mostra:
 - os últimos resultados com ΔHf e tempo (`⇡`: calculado, ainda não aceito
   pela central) e as últimas linhas do log.
 
+Se o atalho abrir e a janela ficar parada em "O painel fechou (código N)",
+leia a mensagem acima dela e o log; até a versão de 2026-12-03 o atalho só
+piscava nesse caso (reinstale com um pacote novo).
+
 Abaixo de 100 colunas ele vira uma coluna só. O painel só lê arquivos da
 célula: funciona sem rede, e fechar a janela (ou Ctrl+C) **não** para o
 cálculo. `celula painel --uma-vez` desenha uma vez e sai.
@@ -152,11 +156,15 @@ Resumo em texto: `celula status`. Log completo em
 - **A célula travou ou parou**: no PowerShell da célula,
   `wsl --shutdown` e depois `Start-ScheduledTask -TaskName 'Grimperium Celula'`
   (ou reinicie o Windows). Ao voltar, ela se registra de novo, recomeça o
-  cálculo interrompido (perda máxima de ~1 h de CREST) e envia o que já
+  cálculo interrompido (o CREST em andamento recomeça do zero; o limite
+  dele é de 2 dias) e envia o que já
   estava pronto.
-- **Queda de rede**: nada a fazer; ela tenta de novo sozinha.
-- **Computador desligado por muito tempo**: as moléculas dela continuam
-  reservadas. No dashboard, **Devolver à fila** as libera para as outras.
+- **Queda de rede ou da central**: nada a fazer. A célula continua calculando
+  a reserva de até 1.000 moléculas, guarda os resultados e os erros em disco e
+  envia tudo ao reconectar, mesmo se tiver sido reiniciada nesse meio-tempo.
+- **Computador desligado por muito tempo**: a reserva inteira continua presa a
+  ela. No dashboard, **Devolver à fila** as libera para as outras. Em célula
+  ligada, a devolução volta à reserva dela no pedido seguinte.
 - **Atualizar o programa**: baixe um pacote novo e rode o instalador de novo
   (pare a célula antes: `wsl --shutdown`).
 

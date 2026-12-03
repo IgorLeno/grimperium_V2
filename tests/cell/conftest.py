@@ -51,7 +51,14 @@ class SpyClient(CentralClient):
         super().__init__("http://testserver", token, http=central.http)
         self.calls: list[tuple[str, Any]] = []
         self.fail_results = 0  # the next N results get no answer
+        self.offline = False  # nothing answers: the central is down
+        self.reserved_beats: list[list[str]] = []
         self.on_call: Callable[[str, Reply], None] | None = None
+
+    def _post(self, path: str, body: dict[str, Any]) -> Reply:
+        if self.offline:
+            return Reply(None, {}, "ConnectError")
+        return super()._post(path, body)
 
     def _record(self, name: str, body: Any, reply: Reply) -> Reply:
         self.calls.append((name, body))
@@ -68,8 +75,13 @@ class SpyClient(CentralClient):
     def claim(self, count: int) -> Reply:
         return self._record("claim", count, super().claim(count))
 
-    def heartbeat(self, attempt_ids: list[str]) -> Reply:
-        return self._record("heartbeat", attempt_ids, super().heartbeat(attempt_ids))
+    def heartbeat(
+        self, attempt_ids: list[str], reserved_ids: list[str] | None = None
+    ) -> Reply:
+        self.reserved_beats.append(list(reserved_ids or []))
+        return self._record(
+            "heartbeat", attempt_ids, super().heartbeat(attempt_ids, reserved_ids)
+        )
 
     def result(self, request: dict[str, Any]) -> Reply:
         if self.fail_results > 0:

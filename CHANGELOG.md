@@ -8,6 +8,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- **Treinar modelo no painel:** a aba deixou de ser explicativa. Escolhe KRR, XGBoost e Conjunto (com pesos), treina em processo separado e compara rodadas contra o PM7 puro, com portão de qualidade, paridade, erro por tamanho e maiores erros. API em `/api/model/*`; CLI em `python -m grimperium.ml.training_run`.
+- **Treino sobre o protocolo 2:** `training.sqlite3` é a fonte dos dados, com divisão treino/teste fixa por `mol_id` e bundle com `protocol_signature`. Rodadas ficam em `data/semi_imperium/model_runs/`.
+- **Descritores na central:** tabela `final_descriptors`, preenchida no início do treino com PM7 1SCF sobre a geometria final; as células não mudam.
+- **Schema `grimperium_dhf_v2` (26 colunas):** sem dados do CREST nem `mopac_gradient_norm`/`mopac_num_scf_cycles`, que dependem do caminho da otimização.
+
+### Changed
+
+- `DeltaLearningEnsemble` não ajusta modelo de peso zero.
+- **Timeout do CREST de 1 h para 2 dias (172.800 s)** nas células
+  (`CellConfig`, padrão do `config.json`) e na central (`RunSettings`,
+  `--crest-timeout`). Moléculas grandes falhavam por timeout; o limite agora
+  só pega um CREST travado. Não entra na assinatura do protocolo. Células
+  instaladas só pegam o valor novo com um pacote novo.
+
+### Fixed
+
+- **Atalho "Grimperium Célula" só piscava:** aberto pelo atalho, o `wsl.exe`
+  pode chegar com `TERM` vazio ou `dumb`, e o painel desenhava uma vez e saía.
+  O `painel.sh` gerado pelo instalador agora usa `xterm-256color` nesse caso e,
+  se o painel sair com erro ou em menos de 5 s, mostra o código e espera Enter.
+  Células já instaladas precisam de um pacote novo.
+- HOMO/LUMO de radicais no formato `ALPHA/BETA SOMO LUMO` do MOPAC 23 agora são lidos.
+
+
+### Added
+- **Reserva de 1.000 moléculas por célula** (2026-11-01)
+  - Motivo: a central caiu de 25/10 a 31/10 (151 h) e `pc_elias` ficou parada
+    depois de terminar as 2 moléculas que tinha.
+  - Cada célula mantém `CELL_RESERVE` (1.000) moléculas exclusivas, contando
+    as em cálculo, e repõe uma a cada molécula concluída. A reserva fica em
+    `reserve.json`, e os workers calculam a partir dela sem depender da rede.
+    Reiniciar sem central continua o cálculo.
+  - Falha, inclusive timeout, segue o caminho de sempre: vai para `outbox`,
+    depois `training_attempt`/`training_failure`, e a célula continua.
+  - Fila: status novo `reserved`; o heartbeat (`mark_busy`) passa o que está
+    em cálculo a `running`. Sem migração de esquema (`status` é TEXT).
+  - API: `claim` aceita `reserve`, `register` aceita `keep_attempt_ids` e
+    responde `reserve_size`, `heartbeat` aceita `reserved_ids` (o `not_held`
+    tira da reserva o que foi devolvido). Sem esses campos a central trata a
+    célula como antes, então células instaladas seguem funcionando.
+  - `outbox.flush`: resposta 5xx não segura os demais resultados; só para
+    quando nada responde.
+  - Dashboard: `reserved` no progresso e por célula; a reserva não vira cartão
+    de worker. `celula status` e `celula painel` mostram a reserva.
+  - Células instaladas recebem com um pacote novo + reinstalação.
 - **Painel ao vivo da célula: `celula painel`** (2026-10-23)
   - Comando novo da célula (`src/semi_imperium/cell/panel.py`, Rich): fase
     com indicador vivo (inclui PARADA e SEM NOTÍCIAS, estado parado há mais

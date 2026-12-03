@@ -23,6 +23,7 @@ class TrainingProgress(BaseModel):
     pending: int
     rerun: int
     running: int
+    reserved: int
     skipped: int
 
 
@@ -229,6 +230,9 @@ class CellRegisterRequest(BaseModel):
     #: ``probe_programs`` output on the cell (version, sha256, path per program).
     program_versions: dict[str, str]
     protocol_signature: str
+    #: The reserve the cell still has on disk, kept at the central. ``None``:
+    #: a cell without a reserve, everything it held goes back to the queue.
+    keep_attempt_ids: list[str] | None = Field(default=None, max_length=1024)
 
 
 class CellRegisterResponse(BaseModel):
@@ -240,10 +244,14 @@ class CellRegisterResponse(BaseModel):
     lease_s: float
     #: How often the cell should send a heartbeat (well under 90 s).
     heartbeat_s: float
+    #: Molecules the cell should keep, those computing included.
+    reserve_size: int
 
 
 class CellClaimRequest(BaseModel):
-    count: int = Field(ge=1, le=256)
+    count: int = Field(ge=1, le=1024)
+    #: Claim for the reserve; without it, only for the free workers.
+    reserve: bool = False
 
 
 class CellMolecule(BaseModel):
@@ -261,7 +269,10 @@ class CellClaimResponse(BaseModel):
 
 
 class CellHeartbeatRequest(BaseModel):
+    #: What the cell computes now.
     attempt_ids: list[str] = Field(default_factory=list, max_length=256)
+    #: What waits in its reserve; only checked against what it still holds.
+    reserved_ids: list[str] = Field(default_factory=list, max_length=1024)
 
 
 class CellHeartbeatResponse(BaseModel):
@@ -335,6 +346,8 @@ class CellSummary(BaseModel):
     revoked_at: str | None
     #: Molecules reserved to this cell right now.
     held: int
+    #: Of ``held``, those waiting in the reserve (not computing).
+    reserved: int = 0
 
 
 class CellNameRequest(BaseModel):
@@ -365,3 +378,126 @@ class CellPackageDefaults(BaseModel):
 
 class CellAdmissionRequest(BaseModel):
     admission: Literal["pending", "passed", "blocked"]
+
+
+ModelName = Literal["krr", "xgb", "ensemble"]
+
+
+class ModelRunRequest(BaseModel):
+    models: list[ModelName] = Field(min_length=1)
+    #: KRR share of the ensemble; the XGBoost share is the rest.
+    w_krr: float = Field(default=0.5, gt=0, lt=1)
+
+    @model_validator(mode="after")
+    def _distinct_models(self) -> ModelRunRequest:
+        if len(set(self.models)) != len(self.models):
+            raise ValueError("models repetidos")
+        return self
+
+
+class ModelMetrics(BaseModel):
+    rmse: float
+    mae: float
+    r2: float
+    max_error: float
+    mape: float | None = None
+
+
+class ModelGateCheck(BaseModel):
+    metric: str
+    limit: float
+    ok: bool
+
+
+class ModelGate(BaseModel):
+    passed: bool
+    checks: list[ModelGateCheck]
+
+
+class ModelResult(BaseModel):
+    model: ModelName
+    w_krr: float
+    w_xgb: float
+    train: ModelMetrics
+    test: ModelMetrics
+    gate: ModelGate
+    artifact: str
+
+
+class ModelRunDataset(BaseModel):
+    n_total: int
+    n_train: int
+    n_test: int
+    signature: str
+    other_signatures: int
+    feature_schema_id: str
+    n_features: int
+    nheavy_min: int
+    nheavy_max: int
+    descriptors_failed_now: int
+
+
+class ModelRunRecipe(BaseModel):
+    models: list[ModelName]
+    w_krr: float
+
+
+class ModelRun(BaseModel):
+    id: str
+    state: Literal["queued", "running", "finished", "failed", "cancelled", "stale"]
+    phase: str
+    message: str
+    created_at: str
+    finished_at: str | None
+    request: ModelRunRecipe
+    dataset: ModelRunDataset | None
+    baseline_pm7: ModelMetrics | None
+    results: list[ModelResult]
+
+
+class ModelReadiness(BaseModel):
+    finished: int
+    usable: int
+    descriptors_ready: int
+    descriptors_failed: int
+    other_signatures: int
+    signature: str | None
+    train: int
+    test: int
+    nheavy_min: int | None
+    nheavy_max: int | None
+    min_molecules: int
+    #: Largest molecules of the reference: below it the model extrapolates.
+    domain_nheavy_max: int
+    can_train: bool
+
+
+class ModelOverview(BaseModel):
+    readiness: ModelReadiness
+    runs: list[ModelRun]
+
+
+class ModelTestPoint(BaseModel):
+    mol_id: str
+    smiles: str
+    nheavy: int
+    cbs: float
+    pm7: float
+    predicted: float
+
+
+class ModelSizeError(BaseModel):
+    nheavy: int
+    n: int
+    mean: float
+    mean_abs: float
+
+
+class ModelDetail(BaseModel):
+    points: list[ModelTestPoint]
+    by_nheavy: list[ModelSizeError]
+
+
+class ModelRunDetails(BaseModel):
+    run: ModelRun
+    details: dict[ModelName, ModelDetail]

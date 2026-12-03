@@ -30,6 +30,18 @@ CREATE TABLE IF NOT EXISTS final_geometry (
     minimum_confirmed INTEGER NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS final_descriptors (
+    mol_id TEXT PRIMARY KEY,
+    dipole_debye REAL,
+    ionization_potential_ev REAL,
+    homo_ev REAL,
+    lumo_ev REAL,
+    gap_ev REAL,
+    cosmo_area_a2 REAL,
+    cosmo_volume_a3 REAL,
+    error TEXT,
+    computed_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS training_queue (
     mol_id TEXT PRIMARY KEY,
     smiles TEXT NOT NULL,

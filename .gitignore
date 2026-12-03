@@ -197,6 +197,9 @@ data/semi_imperium/*.sqlite3*
 # Delta Entalpia: log, cópias de segurança da migração e registros de cálculo gerados pela rotina
 data/semi_imperium/training.log
 data/semi_imperium/calculations/
+data/semi_imperium/artifacts/
+# Treinos do Delta Learning: modelos .joblib e resultados por rodada
+data/semi_imperium/model_runs/
 # Saída durável por molécula (.xyz/.out/.freq.out/.json): ~45 KB cada, ~1 GB no lote completo
 data/semi_imperium/geometrias/
 data/*.pre-protocol-*.bak

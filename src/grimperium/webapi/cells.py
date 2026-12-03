@@ -84,6 +84,7 @@ def create_cell_app(
     from semi_imperium.training.geometry_store import GeometryRecord
     from semi_imperium.training.job_state import JobState
     from semi_imperium.training.molecule_queue import (
+        CELL_RESERVE,
         DEFAULT_LEASE_S,
         RERUN,
         SKIP,
@@ -184,9 +185,11 @@ def create_cell_app(
             protocol_signature=body.protocol_signature,
             refusal=refusal,
         )
-        # A cell registers when it (re)starts: whatever it held was
-        # interrupted and starts over, whether or not it is admitted now.
-        released = queue.release(cell.cell_id)
+        # A cell registers when it (re)starts: whatever it held and did not
+        # keep on disk starts over, whether or not it is admitted now. A
+        # refused cell computes nothing, so it keeps nothing either.
+        keep = () if refusal is not None else body.keep_attempt_ids or ()
+        released = queue.release(cell.cell_id, keep=keep)
         admission_test.release(cell.cell_id)
         if refusal is not None:
             raise HTTPException(409, f"Programas diferentes da central: {refusal}")
@@ -197,6 +200,7 @@ def create_cell_app(
             released=released,
             lease_s=DEFAULT_LEASE_S,
             heartbeat_s=HEARTBEAT_S,
+            reserve_size=CELL_RESERVE,
         )
 
     @app.post("/api/cell/claim")
@@ -205,10 +209,12 @@ def create_cell_app(
     ) -> CellClaimResponse:
         if cell.admission != ADMISSION_PENDING:
             require_admitted(cell)
-        # Never more than the free workers it registered: a confused cell
-        # cannot drain the queue into reservations it will not compute.
-        free = (cell.workers or 0) - len(held(cell.cell_id))
-        count = min(body.count, max(free, 0))
+        # A cap on what it holds: a confused cell cannot drain the queue into
+        # reservations it will not compute. The reserve is for queue work;
+        # the admission test is one molecule per free worker.
+        reserving = body.reserve and cell.admission != ADMISSION_PENDING
+        limit = CELL_RESERVE if reserving else (cell.workers or 0)
+        count = min(body.count, max(limit - len(held(cell.cell_id)), 0))
         molecules: Sequence[ClaimedMolecule | AdmissionMolecule]
         if cell.admission == ADMISSION_PENDING:
             try:
@@ -218,7 +224,9 @@ def create_cell_app(
                     503, f"Teste de admissão indisponível: {exc}"
                 ) from None
         else:
-            molecules = queue.claim(cell.cell_id, count, avoid_own_failures=True)
+            molecules = queue.claim(
+                cell.cell_id, count, avoid_own_failures=True, reserve=reserving
+            )
         return CellClaimResponse(
             molecules=[
                 CellMolecule(
@@ -238,13 +246,13 @@ def create_cell_app(
     def heartbeat(
         body: CellHeartbeatRequest, cell: Cell = Depends(registered)
     ) -> CellHeartbeatResponse:
-        renewed = queue.renew(cell.cell_id, body.attempt_ids)
+        renewed = queue.mark_busy(cell.cell_id, body.attempt_ids)
         # Admission attempts have no lease: holding them is enough.
         holding = held(cell.cell_id)
         renewed += len(admission_test.held(cell.cell_id) & set(body.attempt_ids))
         return CellHeartbeatResponse(
             renewed=renewed,
-            not_held=sorted(set(body.attempt_ids) - holding),
+            not_held=sorted({*body.attempt_ids, *body.reserved_ids} - holding),
         )
 
     def admission_result(cell: Cell, body: CellResultRequest) -> CellResultResponse:
@@ -327,7 +335,9 @@ def create_cell_app(
 # Called by ``grimperium.webapi.app`` (127.0.0.1 only), never by a cell.
 
 
-def _summary(cell: Cell, held: int, admission_note: str | None) -> CellSummary:
+def _summary(
+    cell: Cell, held: int, admission_note: str | None, reserved: int = 0
+) -> CellSummary:
     from datetime import datetime, timezone
 
     from semi_imperium.training.cells import cell_state
@@ -349,6 +359,7 @@ def _summary(cell: Cell, held: int, admission_note: str | None) -> CellSummary:
         last_seen_at=cell.last_seen_at,
         revoked_at=cell.revoked_at,
         held=held,
+        reserved=reserved,
     )
 
 
@@ -366,10 +377,14 @@ def _row(paths: DashboardPaths, cell: Cell) -> CellSummary:
     """``cell`` as the dashboard lists it, with its holdings and admission test."""
     from semi_imperium.training.cells import AdmissionTest
     from semi_imperium.training.db import database_path
+    from semi_imperium.training.molecule_queue import TrainingQueue
 
-    test = AdmissionTest(database_path(paths.semi_imperium_store))
+    db = database_path(paths.semi_imperium_store)
     return _summary(
-        cell, _held(paths, cell.cell_id), test.note(cell.cell_id, cell.admission)
+        cell,
+        _held(paths, cell.cell_id),
+        AdmissionTest(db).note(cell.cell_id, cell.admission),
+        TrainingQueue(db, paths.cbs_csv).reserved_count(cell.cell_id),
     )
 
 
