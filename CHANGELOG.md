@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Atalho "Grimperium Célula" só piscava:** aberto pelo atalho, o `wsl.exe`
+  pode chegar com `TERM` vazio ou `dumb`, e o painel desenhava uma vez e saía.
+  O `painel.sh` gerado pelo instalador agora usa `xterm-256color` nesse caso e,
+  se o painel sair com erro ou em menos de 5 s, mostra o código e espera Enter.
+  Células já instaladas precisam de um pacote novo.
 - HOMO/LUMO de radicais no formato `ALPHA/BETA SOMO LUMO` do MOPAC 23 agora são lidos.
 
 

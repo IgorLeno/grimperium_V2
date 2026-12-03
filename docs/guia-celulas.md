@@ -140,6 +140,10 @@ O painel se redesenha a cada segundo e mostra:
 - os últimos resultados com ΔHf e tempo (`⇡`: calculado, ainda não aceito
   pela central) e as últimas linhas do log.
 
+Se o atalho abrir e a janela ficar parada em "O painel fechou (código N)",
+leia a mensagem acima dela e o log; até a versão de 2026-12-03 o atalho só
+piscava nesse caso (reinstale com um pacote novo).
+
 Abaixo de 100 colunas ele vira uma coluna só. O painel só lê arquivos da
 célula: funciona sem rede, e fechar a janela (ou Ctrl+C) **não** para o
 cálculo. `celula painel --uma-vez` desenha uma vez e sai.
