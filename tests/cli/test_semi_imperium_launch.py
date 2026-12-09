@@ -153,7 +153,9 @@ def store_calculation(
         provenance=provenance,
         molecule_ids=(ETHANOL.molecule_id,),
     )
-    store.save_run(run.transition_to(RunState.RUNNING).transition_to(RunState.COMPLETED))
+    store.save_run(
+        run.transition_to(RunState.RUNNING).transition_to(RunState.COMPLETED)
+    )
 
     record = CalculationRecord(
         run_id=run_id,
@@ -220,14 +222,10 @@ def test_main_menu_offers_exactly_three_areas(monkeypatch: Any) -> None:
         captured.update(kwargs)
         return "calc"
 
-    monkeypatch.setattr(
-        menu, "show_menu_with_separator", fake_show_menu_with_separator
-    )
+    monkeypatch.setattr(menu, "show_menu_with_separator", fake_show_menu_with_separator)
 
     assert menu.show_main_menu() == "calc"
-    assert [
-        (option.label, option.value) for option in captured["options"]
-    ] == [
+    assert [(option.label, option.value) for option in captured["options"]] == [
         ("CALCULATE", "calc"),
         ("DATABASE", "databases"),
         ("SETTINGS", "settings"),
@@ -277,8 +275,7 @@ def test_normal_presentation_stays_focused(seeded: SemiImperiumWorkspace) -> Non
         view = make_view(view_class, seeded)
         rendered.append(render_text(view))
         rendered.extend(
-            f"{option.label} {option.description}"
-            for option in view.get_menu_options()
+            f"{option.label} {option.description}" for option in view.get_menu_options()
         )
 
     text = "\n".join(rendered).lower()

@@ -240,9 +240,7 @@ class CalculateSession:
     ) -> tuple[MoleculeEntry, ...]:
         """Append several molecules at once, one per non-empty value."""
         return tuple(
-            self.add(value, input_type)
-            for value in raw_inputs
-            if str(value).strip()
+            self.add(value, input_type) for value in raw_inputs if str(value).strip()
         )
 
     def remove(self, entry_id: str) -> MoleculeEntry:
@@ -403,9 +401,7 @@ class CalculateSession:
         """Resolve an ambiguous row by naming one resolver candidate."""
         entry = self.get(entry_id)
         if entry.outcome is None:
-            raise CalculateSessionError(
-                f"Row {entry_id!r} has not been resolved yet"
-            )
+            raise CalculateSessionError(f"Row {entry_id!r} has not been resolved yet")
         entry.outcome = self.resolution_service.select_candidate(
             entry.outcome,
             resolver_identifier,
@@ -419,9 +415,7 @@ class CalculateSession:
         """Recover an unresolved name with an explicit structure."""
         entry = self.get(entry_id)
         if entry.outcome is None:
-            raise CalculateSessionError(
-                f"Row {entry_id!r} has not been resolved yet"
-            )
+            raise CalculateSessionError(f"Row {entry_id!r} has not been resolved yet")
         entry.outcome = self.resolution_service.enter_manual_smiles(
             entry.outcome,
             smiles,
@@ -559,9 +553,7 @@ class CalculatePlan:
                 f"Calculate {self.missing_count} missing Hamiltonian(s), "
                 f"reusing {self.reusable_count}"
             )
-        return (
-            f"Recalculate all {self.requested_count} (stored results are kept)"
-        )
+        return f"Recalculate all {self.requested_count} (stored results are kept)"
 
 
 def review(
@@ -768,9 +760,7 @@ def prepare_runs(
             state=RunState.PENDING,
             label=label,
             molecule_ids=tuple(
-                dict.fromkeys(
-                    molecule.identity.molecule_id for molecule, _ in members
-                )
+                dict.fromkeys(molecule.identity.molecule_id for molecule, _ in members)
             ),
         )
         calculations = tuple(

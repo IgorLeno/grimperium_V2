@@ -28,9 +28,7 @@ class Prompter(Protocol):
         """Ask for free text; ``None`` means the user cancelled."""
         ...
 
-    def choice(
-        self, message: str, options: Sequence[tuple[str, str]]
-    ) -> str | None:
+    def choice(self, message: str, options: Sequence[tuple[str, str]]) -> str | None:
         """Ask the user to pick one ``(label, value)``; ``None`` cancels."""
         ...
 
@@ -53,9 +51,7 @@ class QuestionaryPrompter:
         """Ask for free text through the shared questionary styling."""
         return text_input(message, default=default)
 
-    def choice(
-        self, message: str, options: Sequence[tuple[str, str]]
-    ) -> str | None:
+    def choice(self, message: str, options: Sequence[tuple[str, str]]) -> str | None:
         """Show a list with an explicit cancel entry at the end."""
         if not options:
             return None

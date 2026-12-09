@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -243,8 +244,19 @@ def test_cell_imports_only_what_the_package_installs() -> None:
         "    for dist in owners.get(top, []):\n"
         "        print(dist)\n"
     )
+    # Under ``--cov`` these variables make pytest-cov's and coverage's .pth
+    # hooks import coverage into the child; the cell itself never sees them.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("COV_CORE_", "COVERAGE_PROCESS_"))
+    }
     output = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", script], capture_output=True, text=True, check=True
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
     ).stdout
     imported = {re.sub(r"[-_.]+", "-", d).lower() for d in output.split()}
     # Namespace packages (sphinxcontrib) get pulled in by a .pth, not an import.

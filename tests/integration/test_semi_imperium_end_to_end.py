@@ -15,7 +15,10 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10: pytest already depends on tomli
+    import tomli as tomllib
 
 from grimperium.cli.app import GrimperiumCLI
 from semi_imperium.app import SemiImperiumCLI
