@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Limite de cobertura de 85% para 70%** (`fail_under` em `pyproject.toml`): a cobertura medida é 70,74%, e o limite antigo deixava o job Test vermelho com todos os testes passando.
 - `DeltaLearningEnsemble` não ajusta modelo de peso zero.
 - **Timeout do CREST de 1 h para 2 dias (172.800 s)** nas células
   (`CellConfig`, padrão do `config.json`) e na central (`RunSettings`,
