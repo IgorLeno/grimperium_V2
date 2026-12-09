@@ -16,7 +16,7 @@ const run: ModelRun = {
 const request = { smiles: 'Cc1ccoc1', name: '3-metilfurano', charge: 0, multiplicity: 1, model_run_id: 'r1', model: 'ensemble' as const }
 const done: Prediction = {
   id: 'p1', state: 'finished', phase: 'Concluído', message: '', created_at: '2026-12-09T10:00:00+00:00', finished_at: null, request,
-  result: { source: 'fila', h298_pm7: -14.66, delta: 2.08, h298_predicted: -12.58, nheavy: 6, mol_id: 'cbs_00002', h298_cbs: -12.64, in_training: true, out_of_range: false, descriptors_missing: false },
+  result: { source: 'fila', h298_pm7: -14.66, delta: 2.08, h298_predicted: -12.58, nheavy: 6, mol_id: 'cbs_00002', h298_cbs: -12.64, in_training: true, out_of_range: false, descriptors_missing: false, h298_exp: -12.30, exp_source: 'atct', exp_conflict: false },
 }
 
 function json(data: unknown): Response {
@@ -62,6 +62,9 @@ test('mostra o resultado e avisa quando a molécula estava no treino', async () 
   render(<PredictView />)
   expect(await screen.findByText('-12,58')).toBeTruthy()
   expect(screen.getByText(/dentro da amostra/)).toBeTruthy()
+  expect(screen.getByRole('columnheader', { name: 'EXP' })).toBeTruthy()
+  expect(screen.getByText('-12,30')).toBeTruthy()
+  expect(screen.getByText(/EXP: atct/)).toBeTruthy()
 })
 
 test('previsão ativa trava o início e oferece cancelar', async () => {

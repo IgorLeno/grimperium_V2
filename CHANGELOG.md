@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Coluna EXP nas previsões:** a tabela "Previsões feitas" mostra o ΔHf experimental (kcal/mol) ao lado do CBS, buscado em `data/experimental.csv` pelo InChIKey na hora da leitura, então previsões antigas também ganham o valor. Observações indicam a fonte e se o valor tem conflito entre fontes; sem dado experimental, a célula fica "—".
 - **Prever ΔH no painel:** a aba deixou de ser "Em breve". Nome (PubChem) ou SMILES, escolha de rodada e modelo, e ΔHf previsto = PM7 + Δ. Molécula já concluída na fila reaproveita PM7, geometria e descritores; molécula nova roda o protocolo 2 na central, em processo destacado e cancelável (`data/semi_imperium/predictions/`). Modelo de outra assinatura de protocolo é recusado. Avisa quando a molécula estava no treino do modelo ou fora da faixa de átomos pesados. API em `/api/predict/*`; CLI em `python -m grimperium.ml.prediction_run`.
 - **Treinar modelo no painel:** a aba deixou de ser explicativa. Escolhe KRR, XGBoost e Conjunto (com pesos), treina em processo separado e compara rodadas contra o PM7 puro, com portão de qualidade, paridade, erro por tamanho e maiores erros. API em `/api/model/*`; CLI em `python -m grimperium.ml.training_run`.
 - **Treino sobre o protocolo 2:** `training.sqlite3` é a fonte dos dados, com divisão treino/teste fixa por `mol_id` e bundle com `protocol_signature`. Rodadas ficam em `data/semi_imperium/model_runs/`.

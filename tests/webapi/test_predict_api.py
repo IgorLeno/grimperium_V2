@@ -106,3 +106,36 @@ def test_unknown_prediction_is_404(
 ) -> None:
     client, _, _ = setup
     assert client.get("/api/predict/runs/nope").status_code == 404
+
+
+def test_finished_prediction_shows_the_experimental_value(
+    setup: tuple[TestClient, list[PredictionLaunch], Path], tmp_path: Path
+) -> None:
+    client, _, store = setup
+    pred_id = client.post("/api/predict/runs", json=_body()).json()["id"]
+    result = {
+        "source": "fila",
+        "h298_pm7": -5.0,
+        "delta": 1.0,
+        "h298_predicted": -4.0,
+        "nheavy": 5,
+        "mol_id": "cbs_1",
+        "h298_cbs": -4.2,
+        "in_training": False,
+        "out_of_range": False,
+        "descriptors_missing": False,
+    }
+    PredictionStore(store).update(pred_id, state="finished", result=result)
+    # Furan's InChIKey; the experimental table is keyed by it, not by SMILES.
+    (tmp_path / "e.csv").write_text(
+        "inchikey,H298_exp,source,conflict_flag\n"
+        "YLQBMQCUIZJEEH-UHFFFAOYSA-N,-8.29,atct,True\n",
+        encoding="utf-8",
+    )
+    listed = client.get("/api/predict/runs").json()[0]["result"]
+    assert listed["h298_exp"] == pytest.approx(-8.29)
+    assert listed["exp_source"] == "atct"
+    assert listed["exp_conflict"] is True
+    (tmp_path / "e.csv").unlink()
+    alone = client.get(f"/api/predict/runs/{pred_id}").json()["result"]
+    assert alone["h298_exp"] is None

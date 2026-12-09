@@ -391,6 +391,9 @@ export interface PredictionResult {
   in_training: boolean
   out_of_range: boolean
   descriptors_missing: boolean
+  h298_exp: number | null
+  exp_source: string | null
+  exp_conflict: boolean
 }
 
 export interface Prediction {

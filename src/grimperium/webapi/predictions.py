@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pandas as pd
 from fastapi import HTTPException
 from rdkit import Chem
 
@@ -117,12 +118,51 @@ def _read(store: PredictionStore, pred_id: str) -> Prediction:
     return Prediction(**record)
 
 
+def _experimental(path: Path) -> dict[str, tuple[float, str, bool]]:
+    """InChIKey -> (H298_exp kcal/mol, source, conflict); empty if unreadable."""
+    try:
+        frame = pd.read_csv(
+            path, usecols=["inchikey", "H298_exp", "source", "conflict_flag"]
+        )
+    except (OSError, ValueError):
+        # A missing or malformed table must not hide the predictions themselves.
+        return {}
+    conflict = frame["conflict_flag"].astype(str).str.lower() == "true"
+    return {
+        key: (float(value), str(source), bool(flag))
+        for key, value, source, flag in zip(
+            frame["inchikey"], frame["H298_exp"], frame["source"], conflict
+        )
+    }
+
+
+def _with_experimental(
+    paths: DashboardPaths, predictions: list[Prediction]
+) -> list[Prediction]:
+    if not any(p.result is not None for p in predictions):
+        return predictions
+    table = _experimental(paths.exp_csv)
+    for prediction in predictions:
+        molecule = Chem.MolFromSmiles(prediction.request.smiles)
+        if prediction.result is None or molecule is None:
+            continue
+        # rdkit-stubs leave MolToInchiKey untyped; it returns str.
+        key = str(Chem.MolToInchiKey(molecule))  # type: ignore[no-untyped-call]
+        found = table.get(key)
+        if found is not None:
+            result = prediction.result
+            result.h298_exp, result.exp_source, result.exp_conflict = found
+    return predictions
+
+
 def list_predictions(paths: DashboardPaths) -> list[Prediction]:
-    return [Prediction(**r) for r in PredictionStore(paths.semi_imperium_store).list()]
+    store = PredictionStore(paths.semi_imperium_store)
+    return _with_experimental(paths, [Prediction(**r) for r in store.list()])
 
 
 def read(paths: DashboardPaths, pred_id: str) -> Prediction:
-    return _read(PredictionStore(paths.semi_imperium_store), pred_id)
+    prediction = _read(PredictionStore(paths.semi_imperium_store), pred_id)
+    return _with_experimental(paths, [prediction])[0]
 
 
 def start(

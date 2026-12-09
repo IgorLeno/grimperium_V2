@@ -158,10 +158,10 @@ function HistoryPanel({ predictions }: { predictions: Prediction[] }) {
       <SectionHeading eyebrow="Resultados" title="Previsões feitas">ΔHf a 298 K, em kcal/mol. Previsto = PM7 + Δ do modelo.</SectionHeading>
       <div className="model-table__scroll">
         <table className="model-table">
-          <thead><tr><th>Quando</th><th>Molécula</th><th>Modelo</th><th>PM7</th><th>Δ</th><th>Previsto</th><th>CBS</th><th>Observações</th></tr></thead>
+          <thead><tr><th>Quando</th><th>Molécula</th><th>Modelo</th><th>PM7</th><th>Δ</th><th>Previsto</th><th>CBS</th><th>EXP</th><th>Observações</th></tr></thead>
           <tbody>
             {predictions.map((p) => p.result === null ? (
-              <tr key={p.id}><td>{when(p.created_at)}</td><td>{p.request.name ?? <code>{p.request.smiles}</code>}</td><td colSpan={6}>{STATE_LABEL[p.state]}{p.message && `: ${p.message}`}</td></tr>
+              <tr key={p.id}><td>{when(p.created_at)}</td><td>{p.request.name ?? <code>{p.request.smiles}</code>}</td><td colSpan={7}>{STATE_LABEL[p.state]}{p.message && `: ${p.message}`}</td></tr>
             ) : (
               <tr key={p.id}>
                 <td>{when(p.created_at)}</td>
@@ -171,6 +171,7 @@ function HistoryPanel({ predictions }: { predictions: Prediction[] }) {
                 <td>{two.format(p.result.delta)}</td>
                 <td><strong>{two.format(p.result.h298_predicted)}</strong></td>
                 <td>{p.result.h298_cbs === null ? '—' : two.format(p.result.h298_cbs)}</td>
+                <td>{typeof p.result.h298_exp === 'number' ? two.format(p.result.h298_exp) : '—'}</td>
                 <td>{notes(p).join(' · ')}</td>
               </tr>
             ))}
@@ -189,5 +190,7 @@ function notes(p: Prediction): string[] {
     ...(r.in_training ? ['molécula do treino: previsão dentro da amostra'] : []),
     ...(r.out_of_range ? [`${r.nheavy} átomos pesados: fora da faixa do treino`] : []),
     ...(r.descriptors_missing ? ['sem descritores MOPAC (imputados)'] : []),
+    ...(r.exp_source ? [`EXP: ${r.exp_source}`] : []),
+    ...(r.exp_conflict ? ['EXP com conflito entre fontes'] : []),
   ]
 }

@@ -548,6 +548,11 @@ class PredictionResult(BaseModel):
     in_training: bool
     out_of_range: bool
     descriptors_missing: bool
+    # Filled by the API on read from experimental.csv, not by the worker, so
+    # predictions made before the experimental table changed show it too.
+    h298_exp: float | None = None
+    exp_source: str | None = None
+    exp_conflict: bool = False
 
 
 class Prediction(BaseModel):
