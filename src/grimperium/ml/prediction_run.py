@@ -162,7 +162,7 @@ def feature_row(
     }
     row.update(zip(DESCRIPTOR_COLUMNS.values(), descriptors, strict=True))
     row.update(extract_all_rdkit_descriptors(smiles))
-    frame = pd.DataFrame([row])
+    frame: pd.DataFrame = pd.DataFrame([row])
     for column in FEATURE_COLUMNS_V2:
         if column not in frame:
             frame[column] = np.nan
