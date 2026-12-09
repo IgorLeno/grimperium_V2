@@ -30,8 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Mol.GetAtoms()` (sem tipo nos stubs do rdkit) com
   `type: ignore[no-untyped-call]`, zerando `poetry run mypy src/ --strict`. O
   teste de importações da célula não herda mais as variáveis `COV_CORE_*` do
-  `--cov`, que faziam o subprocesso importar `coverage`/`pytest-cov`. Sem
-  mudança de comportamento.
+  `--cov`, que faziam o subprocesso importar `coverage`/`pytest-cov`. O job
+  Type Check passa a rodar no ambiente do Poetry (`poetry install` +
+  `scripts/patch_rdkit_stubs.py` + `mypy src/ --strict`), igual ao gate local,
+  em vez de mypy/pandas-stubs sem versão fixa e sem as dependências do
+  projeto. Sem mudança de comportamento.
 - **Atalho "Grimperium Célula" só piscava:** aberto pelo atalho, o `wsl.exe`
   pode chegar com `TERM` vazio ou `dumb`, e o painel desenhava uma vez e saía.
   O `painel.sh` gerado pelo instalador agora usa `xterm-256color` nesse caso e,
