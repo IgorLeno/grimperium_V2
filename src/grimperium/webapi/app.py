@@ -28,6 +28,8 @@ from grimperium.webapi.models import (
     CellSummary,
     DatasetProfile,
     DatasetProgress,
+    DiagnosedLine,
+    DiagnoseRequest,
     ExperimentalComparison,
     ExperimentalSummary,
     Health,
@@ -36,6 +38,7 @@ from grimperium.webapi.models import (
     ModelRunDetails,
     ModelRunRequest,
     Prediction,
+    PredictionBatchRequest,
     PredictionRequest,
     ResolveRequest,
     ResolveResponse,
@@ -177,6 +180,14 @@ def create_app(
     @app.post("/api/predict/runs", dependencies=[Depends(require_local_origin)])
     def predict_start(body: PredictionRequest) -> Prediction:
         return predictions.start(files, body, dispatch_prediction)
+
+    @app.post("/api/predict/diagnose", dependencies=[Depends(require_local_origin)])
+    def predict_diagnose(body: DiagnoseRequest) -> list[DiagnosedLine]:
+        return predictions.diagnose(files, body, resolve_molecule)
+
+    @app.post("/api/predict/batch", dependencies=[Depends(require_local_origin)])
+    def predict_batch(body: PredictionBatchRequest) -> list[Prediction]:
+        return predictions.start_batch(files, body, dispatch_prediction)
 
     @app.get("/api/predict/runs/{pred_id}")
     def predict_read(pred_id: str) -> Prediction:

@@ -1,5 +1,10 @@
 """ΔH of one molecule with a trained model: ``python -m grimperium.ml.prediction_run``.
 
+Predictions form a queue: the dashboard records each one as ``queued`` and
+makes sure one drainer (``--drain``) is alive. The drainer runs the queued
+predictions oldest first, each in a session of its own, so cancelling one stops
+its CREST and MOPAC without stopping the queue.
+
 The dashboard records the request and starts this as a detached process. The
 PM7 value and geometry come from the training queue when that molecule is
 already finished under the model's protocol; otherwise protocol 2 runs here,
@@ -9,14 +14,16 @@ at the central, in a folder of its own, so no training record is touched.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import secrets
 import socket
+import subprocess
 import sys
 import tempfile
 import traceback
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -40,6 +47,7 @@ from semi_imperium.training.descriptors import (
 from semi_imperium.training.protocol import canonical_settings, canonical_signature
 
 PREDICTIONS_DIRNAME = "predictions"
+DRAIN_LOCK = ".drain.lock"
 
 
 def canonical_smiles(smiles: str) -> str | None:
@@ -55,7 +63,9 @@ class PredictionStore(RunStore):
         self.root = store_root / PREDICTIONS_DIRNAME
 
     def create_prediction(self, request: dict[str, Any]) -> str:
-        now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        # Microseconds: a batch is created within one second and the queue
+        # order is the id order.
+        now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         pred_id = f"{now}_{secrets.token_hex(3)}"
         self.folder(pred_id).mkdir(parents=True)
         self._write(
@@ -73,6 +83,21 @@ class PredictionStore(RunStore):
             },
         )
         return pred_id
+
+    def next_queued(self) -> str | None:
+        """The oldest prediction still waiting its turn."""
+        queued = [r["id"] for r in self.list() if r["state"] == "queued"]
+        return queued[-1] if queued else None
+
+    def drainer_running(self) -> bool:
+        """True while some drainer holds the queue lock."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        with (self.root / DRAIN_LOCK).open("a") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            return False
 
 
 def _now() -> str:
@@ -215,7 +240,8 @@ def _predict(
     store.update(pred_id, phase="Procurando a molécula na fila")
     match = find_in_queue(store_root, smiles, signature)
 
-    if match is not None and match.h298_pm7 is not None:
+    recalculate = bool(request.get("recalculate", False))
+    if match is not None and match.h298_pm7 is not None and not recalculate:
         source = "fila"
         h298_pm7 = match.h298_pm7
         elements, coordinates = match.elements, match.coordinates
@@ -327,11 +353,75 @@ def _run_protocol(
     )
 
 
+RunOne = Callable[[Path, str], None]
+
+
+def run_detached(store_root: Path, pred_id: str) -> None:
+    """One prediction in its own session; returns when it is over."""
+    folder = PredictionStore(store_root).folder(pred_id)
+    with (folder / "job.log").open("ab") as log:
+        subprocess.run(  # noqa: S603 - fixed argv, no shell, local paths only
+            [
+                sys.executable,
+                "-m",
+                "grimperium.ml.prediction_run",
+                "--store",
+                str(store_root),
+                "--pred-id",
+                pred_id,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            check=False,
+        )
+
+
+def drain(store_root: Path, run_one: RunOne = run_detached) -> int:
+    """Run every queued prediction, oldest first; returns how many ran.
+
+    Only the lock holder drains; a second drainer leaves at once.
+    """
+    store = PredictionStore(store_root)
+    store.root.mkdir(parents=True, exist_ok=True)
+    count = 0
+    while True:
+        with (store.root / DRAIN_LOCK).open("a") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return count
+            while (pred_id := store.next_queued()) is not None:
+                run_one(store_root, pred_id)
+                count += 1
+                record = store.read(pred_id)
+                if record is not None and record["state"] == "queued":
+                    # Never started: leaving it queued would loop forever.
+                    store.update(
+                        pred_id,
+                        state="failed",
+                        message="O processo da previsão não começou.",
+                        finished_at=_now(),
+                    )
+        # The API enqueues and then skips the launch if the lock is held, so
+        # look again after releasing it: nothing enqueued meanwhile is lost.
+        if store.next_queued() is None:
+            return count
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m grimperium.ml.prediction_run")
     parser.add_argument("--store", type=Path, default=Path("data/semi_imperium"))
-    parser.add_argument("--pred-id", required=True, help="previsão já registrada")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--pred-id", help="previsão já registrada")
+    target.add_argument(
+        "--drain", action="store_true", help="roda a fila de previsões até esvaziar"
+    )
     args = parser.parse_args(argv)
+    if args.drain:
+        drain(args.store)
+        return 0
     try:
         execute_prediction(args.store, args.pred_id)
     except Exception as exc:  # noqa: BLE001 - already recorded

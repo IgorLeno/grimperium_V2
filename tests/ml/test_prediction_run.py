@@ -36,7 +36,11 @@ def protocol(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _predict(
-    store_root: Path, run_id: str, smiles: str, model: str = "ensemble"
+    store_root: Path,
+    run_id: str,
+    smiles: str,
+    model: str = "ensemble",
+    recalculate: bool = False,
 ) -> Any:
     store = PredictionStore(store_root)
     pred_id = store.create_prediction(
@@ -47,6 +51,7 @@ def _predict(
             "multiplicity": 1,
             "model_run_id": run_id,
             "model": model,
+            "recalculate": recalculate,
         }
     )
     # A failure is re-raised after it is recorded; the record is what is checked.
@@ -115,6 +120,31 @@ def test_new_molecule_runs_the_protocol_and_gets_descriptors(
     assert np.isfinite(result["h298_predicted"])
 
 
+def test_recalculate_runs_the_protocol_for_a_queue_molecule(
+    trained: tuple[Path, str, RunStore],  # noqa: F811
+    protocol: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, run_id, _ = trained
+    calls: list[str] = []
+
+    def fake_protocol(
+        _store: object, _pred: str, smiles: str, _c: int, _m: int
+    ) -> tuple[float, list[str], list[list[float]]]:
+        calls.append(smiles)
+        return -30.0, ["C", "C"], [[0.0, 0.0, 0.0], [0.0, 0.0, 1.54]]
+
+    monkeypatch.setattr(prediction_run, "_run_protocol", fake_protocol)
+    record = _predict(root, run_id, "CCCC", recalculate=True)
+    assert record["state"] == "finished", record["message"]
+    result = record["result"]
+    assert calls == ["CCCC"]
+    assert result["source"] == "calculado"
+    assert result["h298_pm7"] == -30.0
+    # Still the queue molecule: its CBS stays for the comparison.
+    assert result["mol_id"] is not None and result["h298_cbs"] is not None
+
+
 def test_unknown_model_fails_cleanly(
     trained: tuple[Path, str, RunStore],  # noqa: F811
     protocol: None,
@@ -123,3 +153,43 @@ def test_unknown_model_fails_cleanly(
     record = _predict(root, "20990101T000000Z_abcdef", "CCCC")
     assert record["state"] == "failed"
     assert "não encontrado" in record["message"]
+
+
+def test_drain_runs_the_queue_oldest_first(tmp_path: Path) -> None:
+    store = prediction_run.PredictionStore(tmp_path)
+    ids = [store.create_prediction({"n": n}) for n in range(3)]
+    store.update(ids[1], state="cancelled")
+    ran: list[str] = []
+
+    def run_one(root: Path, pred_id: str) -> None:
+        assert store.drainer_running()
+        ran.append(pred_id)
+        if pred_id == ids[0]:
+            # Queued while the drainer works: it must still run.
+            ids.append(store.create_prediction({"n": 3}))
+        store.update(pred_id, state="finished")
+
+    assert prediction_run.drain(tmp_path, run_one) == 3
+    assert ran == [ids[0], ids[2], ids[3]]
+    assert not store.drainer_running()
+
+
+def test_drain_fails_a_prediction_that_never_started(tmp_path: Path) -> None:
+    store = prediction_run.PredictionStore(tmp_path)
+    pred_id = store.create_prediction({})
+    assert prediction_run.drain(tmp_path, lambda root, pid: None) == 1
+    record = store.read(pred_id)
+    assert record is not None and record["state"] == "failed"
+
+
+def test_second_drainer_leaves_while_the_first_holds_the_lock(tmp_path: Path) -> None:
+    store = prediction_run.PredictionStore(tmp_path)
+    store.create_prediction({})
+    inner: list[int] = []
+
+    def run_one(root: Path, pred_id: str) -> None:
+        inner.append(prediction_run.drain(tmp_path, run_one))
+        store.update(pred_id, state="finished")
+
+    assert prediction_run.drain(tmp_path, run_one) == 1
+    assert inner == [0]

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Previsão em lote no Prever ΔH:** entrada "Lista ou arquivo" aceita uma molécula por linha (nome para o PubChem, `nome,SMILES`, `nome;SMILES` ou só o SMILES), colada ou de um arquivo `.csv`/`.tsv`/`.txt`. "Diagnosticar" resolve cada linha e mostra quem já tem PM7 na fila de treinamento; para essas, escolhe manter o PM7 ou calcular de novo (só para a previsão, sem tocar no treino). O lote aparece como rodada (barra, decorrido, falhas, molécula atual) e gera relatório com PM7, Δ, previsto, CBS, EXP, diferenças e MAE, com download em CSV. API em `/api/predict/diagnose` e `/api/predict/batch`.
 - **Coluna EXP nas previsões:** a tabela "Previsões feitas" mostra o ΔHf experimental (kcal/mol) ao lado do CBS, buscado em `data/experimental.csv` pelo InChIKey na hora da leitura, então previsões antigas também ganham o valor. Observações indicam a fonte e se o valor tem conflito entre fontes; sem dado experimental, a célula fica "—".
 - **Prever ΔH no painel:** a aba deixou de ser "Em breve". Nome (PubChem) ou SMILES, escolha de rodada e modelo, e ΔHf previsto = PM7 + Δ. Molécula já concluída na fila reaproveita PM7, geometria e descritores; molécula nova roda o protocolo 2 na central, em processo destacado e cancelável (`data/semi_imperium/predictions/`). Modelo de outra assinatura de protocolo é recusado. Avisa quando a molécula estava no treino do modelo ou fora da faixa de átomos pesados. API em `/api/predict/*`; CLI em `python -m grimperium.ml.prediction_run`.
 - **Treinar modelo no painel:** a aba deixou de ser explicativa. Escolhe KRR, XGBoost e Conjunto (com pesos), treina em processo separado e compara rodadas contra o PM7 puro, com portão de qualidade, paridade, erro por tamanho e maiores erros. API em `/api/model/*`; CLI em `python -m grimperium.ml.training_run`.
@@ -18,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Previsões em fila:** pedir uma previsão com outra em andamento não é mais recusado; ela entra no fim da fila. Um único processo (`python -m grimperium.ml.prediction_run --drain`) roda a fila em ordem, cada previsão em sessão própria, então cancelar uma não para as outras. Ids de previsão passam a ter microssegundos para manter a ordem de um lote.
 - **Limite de cobertura de 85% para 70%** (`fail_under` em `pyproject.toml`): a cobertura medida é 70,74%, e o limite antigo deixava o job Test vermelho com todos os testes passando.
 - `DeltaLearningEnsemble` não ajusta modelo de peso zero.
 - **Timeout do CREST de 1 h para 2 dias (172.800 s)** nas células

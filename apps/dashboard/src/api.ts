@@ -403,6 +403,22 @@ export interface Prediction {
   message: string
   created_at: string
   finished_at: string | null
-  request: { smiles: string; name: string | null; charge: number; multiplicity: number; model_run_id: string; model: ModelName }
+  request: { smiles: string; name: string | null; charge: number; multiplicity: number; model_run_id: string; model: ModelName; recalculate?: boolean; batch?: string | null }
   result: PredictionResult | null
+}
+
+export interface DiagnosedMolecule extends ResolvedMolecule {
+  /** Id na fila de treinamento, se a molécula está lá. */
+  mol_id: string | null
+  /** PM7 já calculado no protocolo atual; `null`: precisa rodar. */
+  h298_pm7: number | null
+}
+
+export interface DiagnosedLine {
+  line: number
+  text: string
+  status: ResolveResponse['status']
+  message: string | null
+  molecule: DiagnosedMolecule | null
+  candidates: DiagnosedMolecule[]
 }

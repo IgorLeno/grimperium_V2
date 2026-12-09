@@ -719,6 +719,9 @@ button.choice-card:hover:not(:disabled) { transform: translateY(-2px); border-co
 .training-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
 .training-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .training-controls label { display: grid; gap: 4px; font-size: 0.9rem; }
+.batch-input { display: grid; gap: 6px; margin: 12px 0; font-size: 0.9rem; }
+.batch-input textarea { width: 100%; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); font-family: var(--font-mono, ui-monospace, monospace); font-size: .85rem; resize: vertical; }
+.prediction-queue { display: grid; gap: 6px; margin: 0; padding-left: 1.4rem; font-size: .9rem; }
 .model-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; margin: 0 0 1rem; padding: 0; border: 0; }
 .model-picker legend { margin-bottom: .5rem; font-weight: 650; }
 .model-picker label { display: flex; gap: .55rem; align-items: start; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }

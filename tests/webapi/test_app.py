@@ -281,6 +281,8 @@ def test_only_the_training_model_prediction_and_cell_routes_accept_writes(
         "/api/model/runs",
         "/api/model/runs/{run_id}/cancel",
         "/api/predict/resolve",
+        "/api/predict/diagnose",
+        "/api/predict/batch",
         "/api/predict/runs",
         "/api/predict/runs/{pred_id}/cancel",
         "/api/cells",

@@ -535,6 +535,49 @@ class PredictionRequest(BaseModel):
     multiplicity: int = Field(default=1, ge=1)
     model_run_id: str
     model: ModelName
+    recalculate: bool = False
+    """Run protocol 2 even when the training queue already has the PM7."""
+    batch: str | None = None
+    """Set by the API for predictions queued together; groups the report."""
+
+
+class PredictionBatchItem(BaseModel):
+    smiles: str = Field(min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=300)
+    charge: int | None = None
+    """``None``: the formal charge of the SMILES."""
+    multiplicity: int = Field(default=1, ge=1)
+    recalculate: bool = False
+
+
+class PredictionBatchRequest(BaseModel):
+    """Many molecules for one model, queued in this order."""
+
+    items: list[PredictionBatchItem] = Field(min_length=1, max_length=200)
+    model_run_id: str
+    model: ModelName
+
+
+class DiagnoseRequest(BaseModel):
+    """Lines of a pasted list or uploaded file, as typed."""
+
+    lines: list[str] = Field(min_length=1, max_length=201)
+
+
+class DiagnosedMolecule(ResolvedMolecule):
+    mol_id: str | None
+    """The molecule's id in the training queue, if it is there."""
+    h298_pm7: float | None
+    """PM7 already computed under the current protocol; ``None``: must run."""
+
+
+class DiagnosedLine(BaseModel):
+    line: int
+    text: str
+    status: Literal["resolved", "ambiguous", "unresolved", "invalid"]
+    message: str | None
+    molecule: DiagnosedMolecule | None
+    candidates: list[DiagnosedMolecule]
 
 
 class PredictionResult(BaseModel):

@@ -11,12 +11,16 @@ from grimperium.ml.run_store import RunStore
 from grimperium.webapi.app import create_app
 from grimperium.webapi.config import DashboardPaths
 from grimperium.webapi.models import ResolvedMolecule, ResolveRequest, ResolveResponse
-from grimperium.webapi.predictions import PredictionLaunch
+from grimperium.webapi.predictions import PredictionLaunch, parse_line
 
 RUN = "20261208T060332Z_fd3a2a"
 
 
 def _resolver(body: ResolveRequest) -> ResolveResponse:
+    if body.value == "ninguém":
+        return ResolveResponse(
+            status="unresolved", message="não achei", molecule=None, candidates=[]
+        )
     molecule = ResolvedMolecule(
         smiles="c1ccoc1", name=body.value, charge=0, multiplicity=1, cid=8029
     )
@@ -65,17 +69,50 @@ def test_resolve_returns_the_molecule(
     assert body["molecule"]["smiles"] == "c1ccoc1"
 
 
-def test_start_records_and_launches_one_at_a_time(
+def test_start_queues_behind_a_live_prediction(
+    setup: tuple[TestClient, list[PredictionLaunch], Path],
+) -> None:
+    client, launches, _ = setup
+    first = client.post("/api/predict/runs", json=_body())
+    assert first.status_code == 200
+    assert first.json()["state"] == "queued"
+    second = client.post("/api/predict/runs", json=_body())
+    assert second.status_code == 200
+    ids = [first.json()["id"], second.json()["id"]]
+    assert [launch.pred_id for launch in launches] == ids
+    listed = client.get("/api/predict/runs").json()
+    assert sorted(p["id"] for p in listed) == sorted(ids)
+
+
+def test_batch_queues_every_item_in_order(
     setup: tuple[TestClient, list[PredictionLaunch], Path],
 ) -> None:
     client, launches, store = setup
-    response = client.post("/api/predict/runs", json=_body())
+    items = [{"smiles": "CCO", "name": "Ethanol"}, {"smiles": "CC(=O)[O-]"}]
+    response = client.post(
+        "/api/predict/batch", json={"items": items, "model_run_id": RUN, "model": "xgb"}
+    )
     assert response.status_code == 200
-    assert response.json()["state"] == "queued"
-    assert [launch.pred_id for launch in launches] == [response.json()["id"]]
-    assert client.post("/api/predict/runs", json=_body()).status_code == 409
-    listed = client.get("/api/predict/runs").json()
-    assert [p["id"] for p in listed] == [response.json()["id"]]
+    queued = response.json()
+    assert [p["request"]["smiles"] for p in queued] == ["CCO", "CC(=O)[O-]"]
+    assert [p["request"]["charge"] for p in queued] == [0, -1]
+    assert {p["state"] for p in queued} == {"queued"}
+    assert [launch.pred_id for launch in launches] == [queued[0]["id"]]
+    assert PredictionStore(store).next_queued() == queued[0]["id"]
+
+
+def test_batch_with_a_bad_smiles_queues_nothing(
+    setup: tuple[TestClient, list[PredictionLaunch], Path],
+) -> None:
+    client, launches, store = setup
+    items = [{"smiles": "CCO"}, {"smiles": "C1CC"}]
+    response = client.post(
+        "/api/predict/batch", json={"items": items, "model_run_id": RUN, "model": "xgb"}
+    )
+    assert response.status_code == 422
+    assert "linha 2" in response.json()["detail"]
+    assert launches == []
+    assert PredictionStore(store).list() == []
 
 
 def test_start_refuses_bad_smiles_and_unknown_models(
@@ -139,3 +176,55 @@ def test_finished_prediction_shows_the_experimental_value(
     (tmp_path / "e.csv").unlink()
     alone = client.get(f"/api/predict/runs/{pred_id}").json()["result"]
     assert alone["h298_exp"] is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Ethanol", ("Ethanol", None)),
+        ("CCO", (None, "CCO")),
+        ("Ethanol,CCO", ("Ethanol", "CCO")),
+        ("Ethanol;CCO", ("Ethanol", "CCO")),
+        ("Ethanol\tCCO", ("Ethanol", "CCO")),
+        ("9,12-Octadecadienoic acid", ("9,12-Octadecadienoic acid", None)),
+        (
+            "9,12-Octadecadienoic acid,CCCCCC=CCC=CCCCCCCCC(=O)O",
+            ("9,12-Octadecadienoic acid", "CCCCCC=CCC=CCCCCCCCC(=O)O"),
+        ),
+        ('"Acid, odd",CC(=O)O', ("Acid, odd", "CC(=O)O")),
+    ],
+)
+def test_parse_line(text: str, expected: tuple[str | None, str | None]) -> None:
+    assert parse_line(text) == expected
+
+
+def test_diagnose_resolves_names_and_skips_header_and_blanks(
+    setup: tuple[TestClient, list[PredictionLaunch], Path],
+) -> None:
+    client, launches, store = setup
+    lines = ["nome,smiles", "", "# comentário", "Furano", "Etanol;CCO", "ninguém"]
+    response = client.post("/api/predict/diagnose", json={"lines": lines})
+    assert response.status_code == 200
+    rows = response.json()
+    assert [r["line"] for r in rows] == [4, 5, 6]
+    furan, ethanol, nobody = rows
+    assert furan["status"] == "resolved"
+    assert furan["molecule"]["smiles"] == "c1ccoc1"
+    assert furan["molecule"]["name"] == "Furano"  # the typed name, not PubChem's
+    assert furan["molecule"]["h298_pm7"] is None  # no training queue here
+    assert ethanol["molecule"]["smiles"] == "CCO"
+    assert nobody["status"] == "unresolved" and nobody["molecule"] is None
+    assert launches == [] and PredictionStore(store).list() == []
+
+
+def test_batch_marks_recalculate_and_groups_the_batch(
+    setup: tuple[TestClient, list[PredictionLaunch], Path],
+) -> None:
+    client, _, _ = setup
+    items = [{"smiles": "CCO", "recalculate": True}, {"smiles": "CO"}]
+    queued = client.post(
+        "/api/predict/batch", json={"items": items, "model_run_id": RUN, "model": "xgb"}
+    ).json()
+    assert [p["request"]["recalculate"] for p in queued] == [True, False]
+    batches = {p["request"]["batch"] for p in queued}
+    assert len(batches) == 1 and None not in batches

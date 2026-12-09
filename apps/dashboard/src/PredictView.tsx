@@ -3,6 +3,7 @@ import { postJson } from './api'
 import type { ModelName, ModelOverview, ModelRun, Prediction, ResolvedMolecule, ResolveResponse } from './api'
 import { PageHero, SectionHeading } from './StoryVisuals'
 import { useApi } from './useApi'
+import { BatchForm, BatchRuns } from './BatchPredict'
 
 const POLL_MS = 3000
 const two = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -21,28 +22,32 @@ export function PredictView() {
   const models = useApi<ModelOverview>('/api/model/overview')
   const history = useApi<Prediction[]>('/api/predict/runs', { pollMs: POLL_MS })
   const predictions = history.state.status === 'ready' ? history.state.data : []
-  const active = predictions.find(live)
+  const running = predictions.find((p) => p.state === 'running')
+  // The API lists newest first; the queue runs oldest first.
+  const queued = predictions.filter((p) => p.state === 'queued').reverse()
 
   return (
     <div className="view">
       <PageHero
         variant="control" eyebrow="Prever ΔH · Grimperium" title="Preveja uma molécula" accent="pelo nome."
-        lead="Dê o nome ou o SMILES. Se a molécula já foi calculada no protocolo 2, o PM7 é reaproveitado; senão o protocolo roda aqui na central. O modelo escolhido soma a correção Δ ao PM7."
+        lead="Dê o nome, o SMILES ou uma lista. Se a molécula já foi calculada no protocolo 2, o PM7 é reaproveitado; senão o protocolo roda aqui na central. O modelo escolhido soma a correção Δ ao PM7. As previsões entram numa fila e rodam uma por vez."
       />
       {models.state.status === 'loading' && <p role="status" className="loading-state">Carregando modelos…</p>}
       {models.state.status === 'error' && <p role="alert" className="error-state">{models.state.message}</p>}
       {models.state.status === 'ready' && (
-        <RequestPanel runs={models.state.data.runs} busyElsewhere={active !== undefined} onStarted={history.refresh} />
+        <RequestPanel runs={models.state.data.runs} queueBusy={running !== undefined || queued.length > 0} onStarted={history.refresh} />
       )}
-      {active && <ActivePanel prediction={active} onChanged={history.refresh} />}
+      {running && <ActivePanel prediction={running} onChanged={history.refresh} />}
+      <BatchRuns predictions={predictions} />
+      {queued.length > 0 && <QueuePanel predictions={queued} onChanged={history.refresh} />}
       {predictions.some((p) => !live(p)) && <HistoryPanel predictions={predictions.filter((p) => !live(p))} />}
     </div>
   )
 }
 
-function RequestPanel({ runs, busyElsewhere, onStarted }: { runs: ModelRun[]; busyElsewhere: boolean; onStarted: () => void }) {
+function RequestPanel({ runs, queueBusy, onStarted }: { runs: ModelRun[]; queueBusy: boolean; onStarted: () => void }) {
   const trained = runs.filter((run) => run.state === 'finished' && run.results.length > 0)
-  const [kind, setKind] = useState<'name' | 'smiles'>('name')
+  const [kind, setKind] = useState<'name' | 'smiles' | 'list'>('name')
   const [value, setValue] = useState('')
   const [resolved, setResolved] = useState<ResolveResponse | null>(null)
   const [molecule, setMolecule] = useState<ResolvedMolecule | null>(null)
@@ -86,18 +91,34 @@ function RequestPanel({ runs, busyElsewhere, onStarted }: { runs: ModelRun[]; bu
       <SectionHeading eyebrow="Molécula" title="Qual molécula prever">O nome é consultado no PubChem; o SMILES só é validado aqui.</SectionHeading>
       <div className="training-controls">
         <label>Entrada
-          <select value={kind} onChange={(e) => { setKind(e.target.value as 'name' | 'smiles'); setResolved(null); setMolecule(null) }}>
+          <select value={kind} onChange={(e) => { setKind(e.target.value as 'name' | 'smiles' | 'list'); setResolved(null); setMolecule(null) }}>
             <option value="name">Nome</option>
             <option value="smiles">SMILES</option>
+            <option value="list">Lista ou arquivo</option>
           </select>
         </label>
+        <label>Modelo
+          <select value={choice ? `${choice.runId}|${choice.model}` : ''} onChange={(e) => {
+            const [runId, model] = e.target.value.split('|')
+            setPicked({ runId, model: model as ModelName })
+          }}>
+            {trained.flatMap((r) => r.results.map((result) => (
+              <option key={`${r.id}|${result.model}`} value={`${r.id}|${result.model}`}>
+                {when(r.created_at)} · {MODEL_LABEL[result.model]} · MAE {two.format(result.test.mae)}{result.gate.passed ? ' · aprovado' : ''}
+              </option>
+            )))}
+          </select>
+        </label>
+        {kind !== 'list' && <>
         <label>{kind === 'name' ? 'Nome da molécula' : 'SMILES'}
           <input value={value} maxLength={300} placeholder={kind === 'name' ? 'Ex.: furano' : 'Ex.: c1ccoc1'}
             onChange={(e) => { setValue(e.target.value); setResolved(null); setMolecule(null) }}
             onKeyDown={(e) => { if (e.key === 'Enter' && value.trim()) resolve() }} />
         </label>
         <button type="button" className="ghost-button" disabled={busy || value.trim() === ''} onClick={resolve}>Buscar</button>
+        </>}
       </div>
+      {kind === 'list' && choice && <BatchForm runId={choice.runId} model={choice.model} onQueued={onStarted} />}
       {resolved && !resolved.molecule && resolved.candidates.length === 0 && (
         <p role="alert" className="error-state">{resolved.message ?? 'Molécula não encontrada.'}</p>
       )}
@@ -116,22 +137,10 @@ function RequestPanel({ runs, busyElsewhere, onStarted }: { runs: ModelRun[]; bu
         <p role="status">Molécula: <strong>{label(molecule)}</strong> · <code>{molecule.smiles}</code>
           {molecule.charge !== 0 && ` · carga ${molecule.charge}`}</p>
       )}
-      <div className="training-controls">
-        <label>Modelo
-          <select value={choice ? `${choice.runId}|${choice.model}` : ''} onChange={(e) => {
-            const [runId, model] = e.target.value.split('|')
-            setPicked({ runId, model: model as ModelName })
-          }}>
-            {trained.flatMap((r) => r.results.map((result) => (
-              <option key={`${r.id}|${result.model}`} value={`${r.id}|${result.model}`}>
-                {when(r.created_at)} · {MODEL_LABEL[result.model]} · MAE {two.format(result.test.mae)}{result.gate.passed ? ' · aprovado' : ''}
-              </option>
-            )))}
-          </select>
-        </label>
-        <button type="button" className="primary-button" disabled={busy || busyElsewhere || !molecule || !choice} onClick={start}>Prever ΔH</button>
-      </div>
-      {busyElsewhere && <p className="train-note">Uma previsão já está em execução; espere ela terminar.</p>}
+      {kind !== 'list' && <div className="training-controls">
+        <button type="button" className="primary-button" disabled={busy || !molecule || !choice} onClick={start}>Prever ΔH</button>
+      </div>}
+      {queueBusy && <p className="train-note">Há previsões em andamento: as novas entram no fim da fila.</p>}
       {error && <p role="alert" className="error-state">{error}</p>}
     </section>
   )
@@ -147,6 +156,25 @@ function ActivePanel({ prediction, onChanged }: { prediction: Prediction; onChan
       </SectionHeading>
       <p role="status">{prediction.phase}…</p>
       <div className="training-controls"><button type="button" className="ghost-button" onClick={cancel}>Cancelar</button></div>
+      {error && <p role="alert" className="error-state">{error}</p>}
+    </section>
+  )
+}
+
+function QueuePanel({ predictions, onChanged }: { predictions: Prediction[]; onChanged: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const cancel = (id: string) => void postJson<Prediction>(`/api/predict/runs/${id}/cancel`).then(onChanged, (f: unknown) => setError(String(f instanceof Error ? f.message : f)))
+  return (
+    <section className="panel" aria-label="Fila de previsões">
+      <SectionHeading eyebrow="Fila" title={`${predictions.length} ${predictions.length === 1 ? 'previsão esperando' : 'previsões esperando'}`}>Rodam na ordem abaixo, uma por vez.</SectionHeading>
+      <ol className="prediction-queue">
+        {predictions.map((p) => (
+          <li key={p.id}>
+            {p.request.name ?? ''} <code>{p.request.smiles}</code> · {MODEL_LABEL[p.request.model]}
+            {' '}<button type="button" className="ghost-button" onClick={() => cancel(p.id)}>Tirar da fila</button>
+          </li>
+        ))}
+      </ol>
       {error && <p role="alert" className="error-state">{error}</p>}
     </section>
   )

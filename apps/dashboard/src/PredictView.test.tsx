@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { PredictView } from './PredictView'
+import { reportCsv } from './batchReport'
 import type { ModelRun, Prediction } from './api'
 
 const metrics = { rmse: 3, mae: 2, r2: 0.99, max_error: 9, mape: 11 }
@@ -67,11 +68,79 @@ test('mostra o resultado e avisa quando a molécula estava no treino', async () 
   expect(screen.getByText(/EXP: atct/)).toBeTruthy()
 })
 
-test('previsão ativa trava o início e oferece cancelar', async () => {
-  const posts = mock([{ ...done, state: 'running', phase: 'Rodando o protocolo 2 (CREST + PM7)', result: null }])
+test('previsão ativa oferece cancelar e a fila mostra quem espera', async () => {
+  const posts = mock([
+    { ...done, id: 'p3', state: 'queued', phase: 'Na fila', result: null, request: { ...request, name: 'Etanol', smiles: 'CCO' } },
+    { ...done, state: 'running', phase: 'Rodando o protocolo 2 (CREST + PM7)', result: null },
+  ])
   render(<PredictView />)
   expect(await screen.findByText('Rodando o protocolo 2 (CREST + PM7)…')).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Prever ΔH' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText('1 previsão esperando')).toBeTruthy()
+  expect(screen.getByText(/as novas entram no fim da fila/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
   await waitFor(() => expect(posts[0]?.path).toBe('/api/predict/runs/p1/cancel'))
+  fireEvent.click(screen.getByRole('button', { name: 'Tirar da fila' }))
+  await waitFor(() => expect(posts[1]?.path).toBe('/api/predict/runs/p3/cancel'))
+})
+
+test('lista: diagnostica, deixa escolher recalcular e enfileira', async () => {
+  const posts = mock([])
+  const diagnosis = [
+    { line: 1, text: 'Ethanol', status: 'resolved', message: null, candidates: [],
+      molecule: { smiles: 'CCO', name: 'Ethanol', charge: 0, multiplicity: 1, cid: 702, mol_id: 'cbs_00010', h298_pm7: -56.1 } },
+    { line: 2, text: 'Methyl acetate;CC(=O)OC', status: 'resolved', message: null, candidates: [],
+      molecule: { smiles: 'CC(=O)OC', name: 'Methyl acetate', charge: 0, multiplicity: 1, cid: null, mol_id: null, h298_pm7: null } },
+    { line: 3, text: 'xyzzy', status: 'unresolved', message: 'Não encontrado no PubChem.', candidates: [], molecule: null },
+  ]
+  const fetchMock = vi.mocked(fetch)
+  const base = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((input, init) => {
+    if (String(input) === '/api/predict/diagnose') {
+      posts.push({ path: '/api/predict/diagnose', body: JSON.parse(String(init?.body)) })
+      return Promise.resolve(json(diagnosis))
+    }
+    return base(input, init)
+  })
+  render(<PredictView />)
+  fireEvent.change(await screen.findByLabelText('Entrada'), { target: { value: 'list' } })
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ethanol\nMethyl acetate;CC(=O)OC\n\nxyzzy' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Diagnosticar 3 linhas' }))
+  expect(await screen.findByText(/1 com PM7 reaproveitado da fila · 1 a calcular/)).toBeTruthy()
+  expect(screen.getByText('Não encontrado no PubChem.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('PM7 de Ethanol'), { target: { value: 'recalculate' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Calcular e prever 2 moléculas' }))
+  await waitFor(() => expect(posts).toHaveLength(2))
+  expect(posts[0].body).toEqual({ lines: ['Ethanol', 'Methyl acetate;CC(=O)OC', 'xyzzy'] })
+  expect(posts[1]).toEqual({
+    path: '/api/predict/batch',
+    body: {
+      model_run_id: 'r1', model: 'ensemble',
+      items: [
+        { smiles: 'CCO', name: 'Ethanol', charge: 0, multiplicity: 1, recalculate: true },
+        { smiles: 'CC(=O)OC', name: 'Methyl acetate', charge: 0, multiplicity: 1, recalculate: false },
+      ],
+    },
+  })
+})
+
+test('lote mostra a rodada e gera o relatório', async () => {
+  const batch = { ...request, batch: 'b1' }
+  mock([
+    { ...done, id: 'p2', request: { ...batch, name: 'Etanol', smiles: 'CCO' }, state: 'running', phase: 'Rodando o protocolo 2 (CREST + PM7)', result: null },
+    { ...done, request: batch },
+  ])
+  render(<PredictView />)
+  expect(await screen.findByText('1 de 2 moléculas')).toBeTruthy()
+  expect(screen.getByText(/Agora:/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Gerar relatório' }))
+  expect(screen.getByRole('columnheader', { name: 'Previsto − EXP' })).toBeTruthy()
+  expect(screen.getByText('-0,28')).toBeTruthy() // -12,58 − (−12,30)
+  expect(screen.getByRole('button', { name: 'Baixar CSV' })).toBeTruthy()
+})
+
+test('CSV do relatório usa ponto decimal e aspas quando preciso', () => {
+  const csv = reportCsv([{ ...done, request: { ...request, name: 'Ácido, 9,12' } }])
+  const [header, row] = csv.trim().split('\n')
+  expect(header.split(',')).toContain('previsto_menos_exp')
+  expect(row.startsWith('"Ácido, 9,12",Cc1ccoc1,finished,6,-14.660,fila,2.080,-12.580,-12.640,-12.300,atct,-0.280,-2.360,0.060')).toBe(true)
 })
