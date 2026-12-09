@@ -241,7 +241,9 @@ def seed_result(
         provenance=provenance,
         molecule_ids=(identity.molecule_id,),
     )
-    store.save_run(run.transition_to(RunState.RUNNING).transition_to(RunState.COMPLETED))
+    store.save_run(
+        run.transition_to(RunState.RUNNING).transition_to(RunState.COMPLETED)
+    )
 
     record = CalculationRecord(
         run_id=run_id,
@@ -368,9 +370,7 @@ def test_review_separates_reusable_from_missing_per_hamiltonian(
     workspace.session.add("ethanol")
     workspace.session.set_hamiltonians("row-1", ["AM1", "PM7"])
 
-    plan = review(
-        workspace.session, store=workspace.store, settings=workspace.settings
-    )
+    plan = review(workspace.session, store=workspace.store, settings=workspace.settings)
 
     molecule = plan.molecules[0]
     assert [item.hamiltonian for item in molecule.reusable] == ["PM7"]
@@ -395,9 +395,7 @@ def test_review_does_not_reuse_across_a_different_crest_decision(
     workspace.session.add("ethanol")
     workspace.session.set_crest("row-1", False)
 
-    plan = review(
-        workspace.session, store=workspace.store, settings=workspace.settings
-    )
+    plan = review(workspace.session, store=workspace.store, settings=workspace.settings)
 
     assert plan.reusable_count == 0
     assert plan.missing_count == 1
@@ -410,9 +408,7 @@ def test_review_blocks_rows_that_cannot_be_calculated(
     workspace.session.add("ethanol")
     workspace.session.add("unobtainium")
 
-    plan = review(
-        workspace.session, store=workspace.store, settings=workspace.settings
-    )
+    plan = review(workspace.session, store=workspace.store, settings=workspace.settings)
 
     assert [molecule.entry_id for molecule in plan.molecules] == ["row-1"]
     assert [blocked.entry_id for blocked in plan.blocked] == ["row-2"]
@@ -463,7 +459,9 @@ def test_review_then_reuse_is_offered_and_recomputes_nothing(
     executor = workspace.executor
     assert isinstance(executor, RecordingExecutor)
     assert executor.requests == []
-    assert workspace.store.calculation_path(stored).read_text(encoding="utf-8") == before
+    assert (
+        workspace.store.calculation_path(stored).read_text(encoding="utf-8") == before
+    )
     assert workspace.store.list_runs() == [workspace.store.load_run("run-seed-01")]
 
     summary = view.last_summary
@@ -495,14 +493,12 @@ def test_calculate_missing_runs_only_the_missing_hamiltonian(
     assert executor.hamiltonians == ["AM1"]
 
     # The reusable PM7 result was left exactly as it was found.
-    assert workspace.store.calculation_path(stored).read_text(encoding="utf-8") == before
+    assert (
+        workspace.store.calculation_path(stored).read_text(encoding="utf-8") == before
+    )
 
-    am1_configuration = workspace.settings.configuration_for(
-        "AM1", crest_enabled=True
-    )
-    decision = workspace.store.find_reusable(
-        ETHANOL, am1_configuration.signature()
-    )
+    am1_configuration = workspace.settings.configuration_for("AM1", crest_enabled=True)
+    decision = workspace.store.find_reusable(ETHANOL, am1_configuration.signature())
     assert decision.can_reuse is True
     assert decision.record is not None
     assert decision.record.state is CalculationState.VERIFIED
@@ -719,9 +715,7 @@ def test_prepare_and_save_register_pending_work_before_executing(
 ) -> None:
     workspace.session.add("ethanol")
     workspace.session.set_hamiltonians("row-1", ["AM1", "PM3"])
-    plan = review(
-        workspace.session, store=workspace.store, settings=workspace.settings
-    )
+    plan = review(workspace.session, store=workspace.store, settings=workspace.settings)
 
     work = prepare_runs(
         plan,
@@ -740,13 +734,11 @@ def test_prepare_and_save_register_pending_work_before_executing(
     assert len(pending) == 2
     assert {record.state for record in pending} == {CalculationState.PENDING}
 
-    summary = execute_prepared(
-        work, store=workspace.store, executor=workspace.executor
-    )
+    summary = execute_prepared(work, store=workspace.store, executor=workspace.executor)
     assert len(summary.completed) == 2
-    assert {
-        record.state for record in workspace.store.list_calculations()
-    } == {CalculationState.VERIFIED}
+    assert {record.state for record in workspace.store.list_calculations()} == {
+        CalculationState.VERIFIED
+    }
 
 
 def test_reuse_action_prepares_no_run_at_all(
@@ -758,9 +750,7 @@ def test_reuse_action_prepares_no_run_at_all(
         settings.configuration_for("PM7", crest_enabled=True),
     )
     workspace.session.add("ethanol")
-    plan = review(
-        workspace.session, store=workspace.store, settings=workspace.settings
-    )
+    plan = review(workspace.session, store=workspace.store, settings=workspace.settings)
 
     work = prepare_runs(
         plan,

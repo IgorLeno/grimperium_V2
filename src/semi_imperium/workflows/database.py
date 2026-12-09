@@ -257,9 +257,7 @@ def build_summary(
             if current is None or detail.updated_at > current.updated_at:
                 latest[name] = detail
 
-        cells = tuple(
-            _to_cell(latest[name]) for name in requested if name in latest
-        )
+        cells = tuple(_to_cell(latest[name]) for name in requested if name in latest)
         newest = max(details, key=lambda item: item.updated_at)
         summaries.append(
             MoleculeSummary(
@@ -287,9 +285,7 @@ def molecule_detail(
     This is the drill-down behind a summary row: it keeps superseded
     attempts visible instead of collapsing them into the latest cell.
     """
-    molecule_id = (
-        molecule if isinstance(molecule, str) else molecule.molecule_id
-    )
+    molecule_id = molecule if isinstance(molecule, str) else molecule.molecule_id
     by_run = {run.run_id: run for run in store.list_runs()}
     details = [
         CalculationDetail(record=record, run=by_run.get(record.run_id))

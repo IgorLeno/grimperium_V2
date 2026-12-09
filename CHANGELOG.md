@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **CI: Lint verde e teste da célula imune ao `--cov`:** seis arquivos
+  reformatados com o black 24.10.0 do lock e do CI; três chamadas a
+  `Mol.GetAtoms()` (sem tipo nos stubs do rdkit) com
+  `type: ignore[no-untyped-call]`, zerando `poetry run mypy src/ --strict`. O
+  teste de importações da célula não herda mais as variáveis `COV_CORE_*` do
+  `--cov`, que faziam o subprocesso importar `coverage`/`pytest-cov`. Sem
+  mudança de comportamento.
 - **Atalho "Grimperium Célula" só piscava:** aberto pelo atalho, o `wsl.exe`
   pode chegar com `TERM` vazio ou `dumb`, e o painel desenhava uma vez e saía.
   O `painel.sh` gerado pelo instalador agora usa `xterm-256color` nesse caso e,

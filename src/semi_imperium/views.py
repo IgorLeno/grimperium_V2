@@ -116,9 +116,7 @@ class SemiImperiumView(BaseView):
         The message is escaped: molecular input such as ``C[N+](C)(C)C``
         would otherwise be read as console markup rather than chemistry.
         """
-        self.console.print(
-            f"[{COLORS['muted']}]{escape(message)}[/{COLORS['muted']}]"
-        )
+        self.console.print(f"[{COLORS['muted']}]{escape(message)}[/{COLORS['muted']}]")
 
 
 # ---------------------------------------------------------------------------
@@ -204,9 +202,7 @@ class CalculateView(SemiImperiumView):
                 self._notice(f"{entry.entry_id} ({entry.label}): {entry.message}")
 
     def _render_review(self, plan: CalculatePlan) -> None:
-        table = Table(
-            title="Compatible local results", border_style=COLORS["border"]
-        )
+        table = Table(title="Compatible local results", border_style=COLORS["border"])
         table.add_column("Molecule")
         table.add_column("Hamiltonian")
         table.add_column("CREST")
@@ -263,9 +259,7 @@ class CalculateView(SemiImperiumView):
             options.extend(
                 [
                     MenuOption(label="Edit molecule", value="edit"),
-                    MenuOption(
-                        label="CREST for selected molecules", value="crest"
-                    ),
+                    MenuOption(label="CREST for selected molecules", value="crest"),
                     MenuOption(
                         label="AM1 / PM3 / PM7 for selected molecules",
                         value="hamiltonians",
@@ -391,13 +385,10 @@ class CalculateView(SemiImperiumView):
             charge = None if not value.strip() else int(value.strip())
             self.session.set_charge(entry_id, charge)
             self.show_success(
-                f"{entry_id} charge set to "
-                f"{'auto' if charge is None else charge}."
+                f"{entry_id} charge set to " f"{'auto' if charge is None else charge}."
             )
         elif field == "multiplicity":
-            value = self.prompter.text(
-                "Multiplicity", default=str(entry.multiplicity)
-            )
+            value = self.prompter.text("Multiplicity", default=str(entry.multiplicity))
             if value is None or not value.strip():
                 return
             self.session.set_multiplicity(entry_id, int(value.strip()))
@@ -504,9 +495,7 @@ class CalculateView(SemiImperiumView):
             )
             return None
         self._notice("Resolving identities and checking compatible local results...")
-        plan = review(
-            self.session, store=self.store, settings=self.settings
-        )
+        plan = review(self.session, store=self.store, settings=self.settings)
         self.plan = plan
         self.last_summary = None
         if not plan.requested_count:
@@ -536,9 +525,7 @@ class CalculateView(SemiImperiumView):
             self._notice("Recalculation cancelled; nothing was written.")
             return None
 
-        work = prepare_runs(
-            plan, action, provenance=build_provenance(self.settings)
-        )
+        work = prepare_runs(plan, action, provenance=build_provenance(self.settings))
         save_prepared_runs(work, self.store)
         if work.pending_count:
             self._notice(
@@ -643,9 +630,7 @@ class DatabaseView(SemiImperiumView):
                 escape(molecule.label),
                 escape(molecule.molecule.canonical_smiles),
             ]
-            row.extend(
-                molecule.status_label(name) for name in SUPPORTED_HAMILTONIANS
-            )
+            row.extend(molecule.status_label(name) for name in SUPPORTED_HAMILTONIANS)
             row.extend(
                 [
                     molecule.crest_label,
@@ -696,8 +681,10 @@ class DatabaseView(SemiImperiumView):
         molecule_id = self.prompter.choice(
             "Which molecule?",
             [
-                (f"{molecule.label}  ({molecule.molecule.canonical_smiles})",
-                 molecule.molecule.molecule_id)
+                (
+                    f"{molecule.label}  ({molecule.molecule.canonical_smiles})",
+                    molecule.molecule.molecule_id,
+                )
                 for molecule in summary.molecules
             ],
         )
@@ -822,8 +809,7 @@ class SettingsView(SemiImperiumView):
             )
         )
         readiness = "\n".join(
-            f"{tool.name}: {tool.label} ({tool.detail})"
-            for tool in runtime.readiness()
+            f"{tool.name}: {tool.label} ({tool.detail})" for tool in runtime.readiness()
         )
         self.console.print(
             Panel(
@@ -932,9 +918,7 @@ class SettingsView(SemiImperiumView):
             return None
         self.workspace.settings = replace(self.settings, conformer_selection=updated)
         if updated.is_experimental:
-            self._notice(
-                "This strategy is experimental; results carry that mark."
-            )
+            self._notice("This strategy is experimental; results carry that mark.")
         self.show_success("Conformer selection updated for the next run.")
         return None
 
@@ -966,7 +950,9 @@ class SettingsView(SemiImperiumView):
             return None
         self.workspace.settings = replace(self.settings, semiempirical=updated)
         self.workspace.session.default_hamiltonians = (hamiltonian,)
-        self.show_success(f"MOPAC defaults updated; new molecules ask for {hamiltonian}.")
+        self.show_success(
+            f"MOPAC defaults updated; new molecules ask for {hamiltonian}."
+        )
         return None
 
     def _edit_verification(self) -> str | None:
@@ -998,14 +984,10 @@ class SettingsView(SemiImperiumView):
 
     def _edit_runtime(self) -> str | None:
         runtime = self.settings.runtime
-        crest = self.prompter.text(
-            "CREST executable", default=runtime.crest_executable
-        )
+        crest = self.prompter.text("CREST executable", default=runtime.crest_executable)
         if crest is None:
             return None
-        mopac = self.prompter.text(
-            "MOPAC executable", default=runtime.mopac_executable
-        )
+        mopac = self.prompter.text("MOPAC executable", default=runtime.mopac_executable)
         if mopac is None:
             return None
         threads = self.prompter.text(
