@@ -144,6 +144,10 @@ Se o atalho abrir e a janela ficar parada em "O painel fechou (código N)",
 leia a mensagem acima dela e o log; até a versão de 2026-12-03 o atalho só
 piscava nesse caso (reinstale com um pacote novo).
 
+Se o atalho só pisca e some, sem mensagem, ele é de uma instalação anterior a
+2026-12-03 e aponta direto para o `wsl.exe`: rode de novo o script do
+PowerShell de um pacote novo (seção 4, passo 4), que o recria via `cmd.exe`.
+
 Abaixo de 100 colunas ele vira uma coluna só. O painel só lê arquivos da
 célula: funciona sem rede, e fechar a janela (ou Ctrl+C) **não** para o
 cálculo. `celula painel --uma-vez` desenha uma vez e sai.

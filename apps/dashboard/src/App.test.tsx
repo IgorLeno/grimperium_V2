@@ -241,7 +241,7 @@ test('módulo Delta Entalpia: Resumo, Calcular PM7, Treinar modelo, Prever ΔH e
   expect(await screen.findByText('Cinco etapas, sem vazamento de dados')).toBeInTheDocument()
   expect(screen.queryByRole('navigation', { name: 'Submenu de Dados' })).not.toBeInTheDocument()
   fireEvent.click(menu.getByRole('button', { name: 'Prever ΔH' }))
-  expect(await screen.findByText('Em breve')).toBeInTheDocument()
+  expect(await screen.findByText('Preveja uma molécula')).toBeInTheDocument()
   fireEvent.click(menu.getByRole('button', { name: 'Calcular PM7' }))
   expect(await screen.findByRole('img', { name: /Andamento do treinamento/ })).toBeInTheDocument()
 })

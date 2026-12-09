@@ -69,7 +69,7 @@ Menu superior com submenu (definido em `src/modules.ts`):
 | | **CBS** | O que é a referência CBS; entalpia, tamanho, elementos, correção CBS − B3LYP, spin/carga, SMILES repetidos; tabela completa. | `data/cbs_referencia.csv` |
 | **Treinamento** | — | Rotina Semi-Imperium (protocolo 2): barra de andamento contra o total da fila (uma molécula por SMILES do CBS), iniciar/parar com moléculas em paralelo e limite, falhas recentes com o motivo. Atualiza a cada 5 s. | `/api/training/status`, `/api/training/start`, `/api/training/stop` |
 | **Treinar modelo** | — | Seleção de KRR, XGBoost e Conjunto (com pesos), treino em processo separado, histórico comparado ao PM7 puro, portão de qualidade, paridade, erro por tamanho e maiores erros. | `/api/model/*` |
-| **Cálculo** | — | "Em breve": cálculo de uma molécula pelo nome (Grimperium), depende da previsão pelo protocolo 2. | — |
+| **Prever ΔH** | — | Nome (PubChem) ou SMILES → PM7 da fila (protocolo 2, mesma assinatura) ou protocolo 2 rodado na central → descritores 1SCF → rodada e modelo escolhidos. Uma previsão por vez, cancelável; avisa molécula do treino e tamanho fora da faixa. | `/api/predict/*` |
 
 Cada gráfico traz um bloco **“Como ler”** em linguagem simples. Os CSVs
 ficam fora do Git; sem eles, a aba correspondente explica onde copiar o

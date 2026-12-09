@@ -501,3 +501,61 @@ class ModelDetail(BaseModel):
 class ModelRunDetails(BaseModel):
     run: ModelRun
     details: dict[ModelName, ModelDetail]
+
+
+# ---------------------------------------------------------------- prediction
+
+
+class ResolveRequest(BaseModel):
+    value: str = Field(min_length=1, max_length=300)
+    kind: Literal["name", "smiles"] = "name"
+
+
+class ResolvedMolecule(BaseModel):
+    smiles: str
+    name: str | None
+    charge: int
+    multiplicity: int
+    cid: int | None
+
+
+class ResolveResponse(BaseModel):
+    """``resolved`` carries ``molecule``; ``ambiguous`` lists ``candidates``."""
+
+    status: Literal["resolved", "ambiguous", "unresolved", "invalid"]
+    message: str | None
+    molecule: ResolvedMolecule | None
+    candidates: list[ResolvedMolecule]
+
+
+class PredictionRequest(BaseModel):
+    smiles: str = Field(min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=300)
+    charge: int = 0
+    multiplicity: int = Field(default=1, ge=1)
+    model_run_id: str
+    model: ModelName
+
+
+class PredictionResult(BaseModel):
+    source: Literal["fila", "calculado"]
+    h298_pm7: FiniteFloat
+    delta: FiniteFloat
+    h298_predicted: FiniteFloat
+    nheavy: int
+    mol_id: str | None
+    h298_cbs: float | None
+    in_training: bool
+    out_of_range: bool
+    descriptors_missing: bool
+
+
+class Prediction(BaseModel):
+    id: str
+    state: Literal["queued", "running", "finished", "failed", "cancelled", "stale"]
+    phase: str
+    message: str
+    created_at: str
+    finished_at: str | None
+    request: PredictionRequest
+    result: PredictionResult | None

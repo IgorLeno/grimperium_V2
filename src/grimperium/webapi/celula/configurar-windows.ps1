@@ -79,8 +79,10 @@ Write-Host '3/4 Energia: sem suspensão e sem hibernação.'
 $desktop = [Environment]::GetFolderPath('Desktop')
 $shortcutPath = Join-Path $desktop 'Grimperium Célula.lnk'
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
-$shortcut.TargetPath = $wsl
-$shortcut.Arguments = "-d `"$Distro`" -u `"$LinuxUser`" -- `"$Painel`""
+# Via cmd.exe: no pc_elias (2026-12-03), o atalho apontando direto para o
+# wsl.exe só piscava; o mesmo comando por cmd /c abre o painel ao vivo.
+$shortcut.TargetPath = Join-Path $env:WINDIR 'System32\cmd.exe'
+$shortcut.Arguments = "/c wsl.exe -d `"$Distro`" -u `"$LinuxUser`" -- `"$Painel`""
 $shortcut.Description = 'Painel ao vivo da célula do Grimperium (fechar não para o cálculo)'
 $shortcut.IconLocation = "$wsl,0"
 $shortcut.Save()

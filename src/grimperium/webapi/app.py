@@ -12,6 +12,7 @@ from grimperium.webapi import (
     cell_package,
     cells,
     model_runs,
+    predictions,
     profiles,
     readers,
     training,
@@ -34,6 +35,10 @@ from grimperium.webapi.models import (
     ModelRun,
     ModelRunDetails,
     ModelRunRequest,
+    Prediction,
+    PredictionRequest,
+    ResolveRequest,
+    ResolveResponse,
     TablePage,
     TrainingStartRequest,
     TrainingStatus,
@@ -48,6 +53,8 @@ def create_app(
     wheel_builder: cell_package.WheelBuilder | None = None,
     central_programs: cells.ProgramsProbe | None = None,
     model_launcher: model_runs.Launcher | None = None,
+    prediction_launcher: predictions.Launcher | None = None,
+    molecule_resolver: predictions.Resolver | None = None,
 ) -> FastAPI:
     """Build the app; ``paths`` defaults to the datasets of this checkout.
 
@@ -57,6 +64,8 @@ def create_app(
     files = paths or DashboardPaths.default()
     dispatch = launcher or training.default_launcher
     dispatch_model = model_launcher or model_runs.default_launcher
+    dispatch_prediction = prediction_launcher or predictions.default_launcher
+    resolve_molecule = molecule_resolver or predictions.default_resolver
     build_wheel = wheel_builder or cell_package.build_wheel_from_head
     probe_central = central_programs or cells.default_central_programs
     app = FastAPI(title="Grimperium dashboard API", version="0.1.0")
@@ -156,6 +165,29 @@ def create_app(
     )
     def model_run_cancel(run_id: str) -> ModelRun:
         return model_runs.cancel(files, run_id)
+
+    @app.post("/api/predict/resolve", dependencies=[Depends(require_local_origin)])
+    def predict_resolve(body: ResolveRequest) -> ResolveResponse:
+        return resolve_molecule(body)
+
+    @app.get("/api/predict/runs")
+    def predict_list() -> list[Prediction]:
+        return predictions.list_predictions(files)
+
+    @app.post("/api/predict/runs", dependencies=[Depends(require_local_origin)])
+    def predict_start(body: PredictionRequest) -> Prediction:
+        return predictions.start(files, body, dispatch_prediction)
+
+    @app.get("/api/predict/runs/{pred_id}")
+    def predict_read(pred_id: str) -> Prediction:
+        return predictions.read(files, pred_id)
+
+    @app.post(
+        "/api/predict/runs/{pred_id}/cancel",
+        dependencies=[Depends(require_local_origin)],
+    )
+    def predict_cancel(pred_id: str) -> Prediction:
+        return predictions.cancel(files, pred_id)
 
     # The cells themselves talk to ``cells.create_cell_app`` on another port;
     # these routes are the dashboard's view of them and stay local.

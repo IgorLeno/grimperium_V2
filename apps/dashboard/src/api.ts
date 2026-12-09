@@ -370,3 +370,36 @@ export interface ModelRunDetails {
     by_nheavy: { nheavy: number; n: number; mean: number; mean_abs: number }[]
   }>>
 }
+
+export interface ResolvedMolecule { smiles: string; name: string | null; charge: number; multiplicity: number; cid: number | null }
+
+export interface ResolveResponse {
+  status: 'resolved' | 'ambiguous' | 'unresolved' | 'invalid'
+  message: string | null
+  molecule: ResolvedMolecule | null
+  candidates: ResolvedMolecule[]
+}
+
+export interface PredictionResult {
+  source: 'fila' | 'calculado'
+  h298_pm7: number
+  delta: number
+  h298_predicted: number
+  nheavy: number
+  mol_id: string | null
+  h298_cbs: number | null
+  in_training: boolean
+  out_of_range: boolean
+  descriptors_missing: boolean
+}
+
+export interface Prediction {
+  id: string
+  state: ModelRun['state']
+  phase: string
+  message: string
+  created_at: string
+  finished_at: string | null
+  request: { smiles: string; name: string | null; charge: number; multiplicity: number; model_run_id: string; model: ModelName }
+  result: PredictionResult | null
+}

@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -117,21 +117,47 @@ def fill_descriptors(
 def _compute(
     row: Any, executable: str, work_dir: Path, runner: CommandRunner | None
 ) -> tuple[list[float | None], str | None]:
+    return single_point_descriptors(
+        elements=json.loads(row["elements"]),
+        coordinates=json.loads(row["coordinates"]),
+        charge=int(row["charge"]),
+        multiplicity=int(row["multiplicity"]),
+        label=str(row["mol_id"]),
+        executable=executable,
+        work_dir=work_dir,
+        runner=runner,
+    )
+
+
+def single_point_descriptors(
+    *,
+    elements: Sequence[str],
+    coordinates: Sequence[Sequence[float]],
+    charge: int,
+    multiplicity: int,
+    label: str,
+    executable: str,
+    work_dir: Path,
+    runner: CommandRunner | None = None,
+) -> tuple[list[float | None], str | None]:
+    """PM7 1SCF on one geometry: values in ``DESCRIPTOR_COLUMNS`` order, error."""
     empty: list[float | None] = [None] * len(DESCRIPTOR_COLUMNS)
     backend = MopacExecutableBackend(
         MopacExecutableSettings(
             executable=executable,
             work_dir=work_dir,
             timeout_seconds=_TIMEOUT_S,
-            calculation_id=str(row["mol_id"]),
-            charge=int(row["charge"]),
-            multiplicity=int(row["multiplicity"]),
+            calculation_id=label,
+            charge=charge,
+            multiplicity=multiplicity,
         ),
         runner=runner,
     )
     geometry = ConformerGeometry(
-        elements=tuple(json.loads(row["elements"])),
-        coordinates=tuple(tuple(xyz) for xyz in json.loads(row["coordinates"])),
+        elements=tuple(elements),
+        coordinates=tuple(
+            (float(xyz[0]), float(xyz[1]), float(xyz[2])) for xyz in coordinates
+        ),
     )
     output, error = backend.single_point(
         hamiltonian="PM7", geometry=geometry, attempt_id="descriptors"
