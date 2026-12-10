@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -71,7 +73,13 @@ def create_app(
     resolve_molecule = molecule_resolver or predictions.default_resolver
     build_wheel = wheel_builder or cell_package.build_wheel_from_head
     probe_central = central_programs or cells.default_central_programs
-    app = FastAPI(title="Grimperium dashboard API", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        predictions.resume(files, dispatch_prediction)
+        yield
+
+    app = FastAPI(title="Grimperium dashboard API", version="0.1.0", lifespan=lifespan)
 
     @app.exception_handler(readers.DataUnavailable)
     async def data_unavailable(

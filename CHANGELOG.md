@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Previsões em fila:** pedir uma previsão com outra em andamento não é mais recusado; ela entra no fim da fila. Um único processo (`python -m grimperium.ml.prediction_run --drain`) roda a fila em ordem, cada previsão em sessão própria, então cancelar uma não para as outras. Ids de previsão passam a ter microssegundos para manter a ordem de um lote.
+- **Previsões em fila:** pedir uma previsão com outra em andamento não é mais recusado; ela entra no fim da fila. Um único processo (`python -m grimperium.ml.prediction_run --drain`) roda a fila em ordem, cada previsão em sessão própria, então cancelar uma não para as outras. Ids de previsão passam a ter microssegundos para manter a ordem de um lote. Ao subir, a API devolve à fila as previsões interrompidas e religa o drenador; a previsão retomada apaga as pastas de cálculo pela metade antes de rodar o CREST de novo.
 - **Limite de cobertura de 85% para 70%** (`fail_under` em `pyproject.toml`): a cobertura medida é 70,74%, e o limite antigo deixava o job Test vermelho com todos os testes passando.
 - `DeltaLearningEnsemble` não ajusta modelo de peso zero.
 - **Timeout do CREST de 1 h para 2 dias (172.800 s)** nas células

@@ -193,3 +193,33 @@ def test_second_drainer_leaves_while_the_first_holds_the_lock(tmp_path: Path) ->
 
     assert prediction_run.drain(tmp_path, run_one) == 1
     assert inner == [0]
+
+
+def test_protocol_retry_starts_from_clean_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semi_imperium.training import worker
+
+    store = prediction_run.PredictionStore(tmp_path)
+    pred_id = store.create_prediction({})
+    stale = store.folder(pred_id) / "work" / "crest" / "crest_conformers.xyz"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("half")
+    seen: list[bool] = []
+
+    def fake_run_task(task: Any) -> Any:
+        seen.append(stale.exists())
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(worker, "run_task", fake_run_task)
+    monkeypatch.setattr(
+        prediction_run,
+        "_executables",
+        lambda: {"crest": "c", "xtb": "x", "mopac": "m"},
+    )
+    monkeypatch.setattr(
+        "semi_imperium.training.program_info.probe_programs", lambda _e: {}
+    )
+    with pytest.raises(RuntimeError):
+        prediction_run._run_protocol(store, pred_id, "CCO", 0, 1)
+    assert seen == [False]

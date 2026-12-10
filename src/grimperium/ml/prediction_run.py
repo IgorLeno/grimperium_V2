@@ -18,6 +18,7 @@ import fcntl
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -322,6 +323,10 @@ def _run_protocol(
 
     # MOPAC runs in its own directory: a relative store path would not resolve.
     folder = store.folder(pred_id).resolve()
+    # Leftovers can only come from an interrupted attempt; CREST refuses to
+    # reuse a half-written folder, so a retried prediction starts clean.
+    for leftover in ("calc", "work"):
+        shutil.rmtree(folder / leftover, ignore_errors=True)
     executables = _executables()
     result = run_task(
         WorkerTask(

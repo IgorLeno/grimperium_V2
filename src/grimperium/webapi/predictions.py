@@ -185,6 +185,27 @@ def _require_model(paths: DashboardPaths, run_id: str, model: str) -> None:
         raise HTTPException(404, "Modelo treinado não encontrado.")
 
 
+def resume(paths: DashboardPaths, launcher: Launcher) -> None:
+    """On API start: requeue interrupted predictions and restart the drainer.
+
+    The drainer only starts when something is queued, so a queue left behind
+    by a killed drainer would otherwise wait forever.
+    """
+    store = PredictionStore(paths.semi_imperium_store)
+    for record in store.list():
+        if record["state"] == "stale":
+            store.update(
+                record["id"],
+                state="queued",
+                phase="Na fila",
+                pid=None,
+                message="Retomada: o processo anterior foi interrompido.",
+            )
+    pred_id = store.next_queued()
+    if pred_id is not None:
+        launcher(PredictionLaunch(paths.semi_imperium_store, pred_id))
+
+
 def start(
     paths: DashboardPaths, body: PredictionRequest, launcher: Launcher
 ) -> Prediction:

@@ -228,3 +228,26 @@ def test_batch_marks_recalculate_and_groups_the_batch(
     assert [p["request"]["recalculate"] for p in queued] == [True, False]
     batches = {p["request"]["batch"] for p in queued}
     assert len(batches) == 1 and None not in batches
+
+
+def test_api_start_requeues_interrupted_predictions_and_restarts_the_queue(
+    tmp_path: Path,
+) -> None:
+    store = PredictionStore(tmp_path / "store")
+    dead = store.create_prediction({"smiles": "CCO"})
+    waiting = store.create_prediction({"smiles": "CO"})
+    # A pid that cannot be alive: the process was killed mid-calculation.
+    store.update(dead, state="running", pid=2**22 + 1)
+    paths = DashboardPaths(
+        semi_imperium_store=tmp_path / "store",
+        exp_csv=tmp_path / "e.csv",
+        exp_vs_cbs_csv=tmp_path / "v.csv",
+        cbs_csv=tmp_path / "c.csv",
+    )
+    launches: list[PredictionLaunch] = []
+    with TestClient(create_app(paths=paths, prediction_launcher=launches.append)):
+        pass
+    record = store.read(dead)
+    assert record is not None and record["state"] == "queued"
+    assert [launch.pred_id for launch in launches] == [dead]
+    assert store.next_queued() == dead and waiting != dead
