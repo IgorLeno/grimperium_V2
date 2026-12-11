@@ -24,8 +24,10 @@ backend and the process runner and never spawn anything.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -91,21 +93,85 @@ class ProcessRunner(Protocol):
         ...
 
 
+#: Bytes kept from each end of a stream. The conda CREST build prints an
+#: OpenBLAS warning tens of MB per minute to stderr; capturing it whole
+#: grew to 15 GB over an 8 h search and the OOM killer took the run
+#: (2026-12-10).
+OUTPUT_KEEP_BYTES = 1024 * 1024
+
+
+class _BoundedCapture:
+    """Reads a pipe to its end, keeping only its first and last bytes."""
+
+    def __init__(self, fd: int, keep: int) -> None:
+        self._fd = fd
+        self._keep = keep
+        self._head = bytearray()
+        self._tail = bytearray()
+        self._omitted = 0
+
+    def drain(self) -> None:
+        while chunk := os.read(self._fd, 65536):
+            room = self._keep - len(self._head)
+            if room > 0:
+                self._head += chunk[:room]
+                chunk = chunk[room:]
+            self._tail += chunk
+            excess = len(self._tail) - self._keep
+            if excess > 0:
+                self._omitted += excess
+                del self._tail[:excess]
+
+    def text(self) -> str:
+        middle = (
+            f"\n[... {self._omitted} bytes omitted ...]\n".encode()
+            if self._omitted
+            else b""
+        )
+        return (bytes(self._head) + middle + bytes(self._tail)).decode(
+            "utf-8", errors="replace"
+        )
+
+
 class SubprocessProcessRunner:
-    """Default process runner: plain :func:`subprocess.run`, no shell."""
+    """Default process runner: no shell, output kept to a bounded size.
+
+    Behaves like :func:`subprocess.run` with ``capture_output=True`` and a
+    timeout, except that each stream keeps only its first and last
+    :data:`OUTPUT_KEEP_BYTES`, so a chatty program cannot exhaust memory.
+    """
 
     def run(
         self, argv: list[str], *, cwd: Path, timeout: float
     ) -> subprocess.CompletedProcess[str]:
         # The executables are explicit local configuration and shell=False
         # keeps molecule data out of command interpretation.
-        return subprocess.run(  # noqa: S603
-            argv,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
+        with subprocess.Popen(  # noqa: S603
+            argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as process:
+            if process.stdout is None or process.stderr is None:
+                raise RuntimeError("Popen did not open the requested pipes")
+            captures = (
+                _BoundedCapture(process.stdout.fileno(), OUTPUT_KEEP_BYTES),
+                _BoundedCapture(process.stderr.fileno(), OUTPUT_KEEP_BYTES),
+            )
+            readers = [
+                threading.Thread(target=capture.drain, daemon=True)
+                for capture in captures
+            ]
+            for reader in readers:
+                reader.start()
+            try:
+                returncode = process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+            finally:
+                for reader in readers:
+                    reader.join()
+        return subprocess.CompletedProcess(
+            argv, returncode, captures[0].text(), captures[1].text()
         )
 
 

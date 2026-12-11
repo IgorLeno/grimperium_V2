@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CONFPASS candidate's molblock". `MoleculeTopology` agora guarda
   `formal_charges` e o SD as escreve em linhas `M  CHG`. Moléculas sem carga
   geram o mesmo SD de antes. Células só pegam a correção com um pacote novo.
+- **CREST não estoura mais a memória com saída longa** (2026-12-10): o CREST do ambiente conda escreve `OpenBLAS Warning : Detect OpenMP Loop...` no stderr a cerca de 37 MB/min, e o runner guardava stdout e stderr inteiros na memória até o fim. No ácido dodecanoico (2 470 confôrmeros, 8 h de CREST) o Python chegou a 15 GB e o OOM killer matou a previsão. `SubprocessProcessRunner` (`src/semi_imperium/conformers/crest_runner.py`) agora lê os dois fluxos aos poucos e guarda só o primeiro e o último MiB de cada um, marcando quantos bytes omitiu; `crest.out`/`crest.err` ficam com esse recorte. O comportamento de timeout não muda. Células só recebem a correção com um pacote novo.
 
 - **CI: Lint verde e teste da célula imune ao `--cov`:** seis arquivos
   reformatados com o black 24.10.0 do lock e do CI; três chamadas a

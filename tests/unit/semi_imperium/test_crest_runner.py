@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -25,8 +26,10 @@ from semi_imperium.conformers.crest_runner import (
     CREST_TIMEOUT,
     CREST_UNAVAILABLE,
     ENSEMBLE_FILENAME,
+    OUTPUT_KEEP_BYTES,
     RUN_RECORD_FILENAME,
     SubprocessCrestRunner,
+    SubprocessProcessRunner,
     parse_crest_version,
 )
 from semi_imperium.domain import ConformerSearchSettings, ConformerSource
@@ -315,3 +318,31 @@ def test_unsafe_molecule_id_cannot_escape_the_work_root(tmp_path: Path) -> None:
 def test_version_parser_reports_unknown_without_a_banner() -> None:
     assert parse_crest_version(BANNER) == "3.0.2"
     assert parse_crest_version("no banner") == "unknown"
+
+
+def test_real_process_output_is_bounded_but_keeps_both_ends(tmp_path: Path) -> None:
+    """A flood on stderr (the OpenBLAS warning) must not be held whole."""
+    script = (
+        "import sys\n"
+        "print('banner')\n"
+        "sys.stderr.write('first\\n' + 'x' * 5_000_000 + '\\nlast\\n')\n"
+        "sys.exit(3)\n"
+    )
+    completed = SubprocessProcessRunner().run(
+        [sys.executable, "-c", script], cwd=tmp_path, timeout=30
+    )
+    assert completed.returncode == 3
+    assert completed.stdout == "banner\n"
+    assert completed.stderr.startswith("first\n")
+    assert completed.stderr.endswith("\nlast\n")
+    assert "bytes omitted" in completed.stderr
+    assert len(completed.stderr) < 2 * OUTPUT_KEEP_BYTES + 100
+
+
+def test_real_process_timeout_kills_and_raises(tmp_path: Path) -> None:
+    with pytest.raises(subprocess.TimeoutExpired):
+        SubprocessProcessRunner().run(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            cwd=tmp_path,
+            timeout=0.5,
+        )
