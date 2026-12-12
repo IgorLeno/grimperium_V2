@@ -7,12 +7,14 @@ export interface ReportRow {
   delta: number | null; predicted: number | null; cbs: number | null; exp: number | null; expSource: string
 }
 
+const sourceLabel: Record<NonNullable<Prediction['result']>['source'], string> = { fila: 'fila', calculado: 'calculado', previsao: 'previsão anterior' }
+
 export function reportRows(items: Prediction[]): ReportRow[] {
   return items.map((p) => {
     const r = p.result
     return {
       name: p.request.name ?? '', smiles: p.request.smiles, state: p.state, nheavy: r?.nheavy ?? null,
-      pm7: r?.h298_pm7 ?? null, source: r ? (r.source === 'fila' ? 'fila' : 'calculado') : '',
+      pm7: r?.h298_pm7 ?? null, source: r ? sourceLabel[r.source] : '',
       delta: r?.delta ?? null, predicted: r?.h298_predicted ?? null, cbs: r?.h298_cbs ?? null,
       exp: typeof r?.h298_exp === 'number' ? r.h298_exp : null, expSource: r?.exp_source ?? '',
     }

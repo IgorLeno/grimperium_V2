@@ -381,7 +381,10 @@ export interface ResolveResponse {
 }
 
 export interface PredictionResult {
-  source: 'fila' | 'calculado'
+  /** De onde veio o PM7: fila de treino, calculado agora ou previsão anterior. */
+  source: 'fila' | 'calculado' | 'previsao'
+  /** Previsão cujo protocolo 2 foi reaproveitado. */
+  reused_from?: string | null
   h298_pm7: number
   delta: number
   h298_predicted: number
@@ -412,6 +415,8 @@ export interface DiagnosedMolecule extends ResolvedMolecule {
   mol_id: string | null
   /** PM7 já calculado no protocolo atual; `null`: precisa rodar. */
   h298_pm7: number | null
+  /** Fila de treino ou previsão anterior; `null` sem PM7. */
+  pm7_origin?: 'fila' | 'previsao' | null
 }
 
 export interface DiagnosedLine {

@@ -214,7 +214,7 @@ function notes(p: Prediction): string[] {
   const r = p.result
   if (!r) return []
   return [
-    r.source === 'fila' ? `PM7 da fila (${r.mol_id})` : 'PM7 calculado agora',
+    r.source === 'fila' ? `PM7 da fila (${r.mol_id})` : r.source === 'previsao' ? 'PM7 de previsão anterior (sem CREST/MOPAC)' : 'PM7 calculado agora',
     ...(r.in_training ? ['molécula do treino: previsão dentro da amostra'] : []),
     ...(r.out_of_range ? [`${r.nheavy} átomos pesados: fora da faixa do treino`] : []),
     ...(r.descriptors_missing ? ['sem descritores MOPAC (imputados)'] : []),

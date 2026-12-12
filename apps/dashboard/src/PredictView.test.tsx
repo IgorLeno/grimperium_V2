@@ -91,6 +91,8 @@ test('lista: diagnostica, deixa escolher recalcular e enfileira', async () => {
     { line: 2, text: 'Methyl acetate;CC(=O)OC', status: 'resolved', message: null, candidates: [],
       molecule: { smiles: 'CC(=O)OC', name: 'Methyl acetate', charge: 0, multiplicity: 1, cid: null, mol_id: null, h298_pm7: null } },
     { line: 3, text: 'xyzzy', status: 'unresolved', message: 'Não encontrado no PubChem.', candidates: [], molecule: null },
+    { line: 4, text: 'Octanoic acid', status: 'resolved', message: null, candidates: [],
+      molecule: { smiles: 'CCCCCCCC(=O)O', name: 'Octanoic acid', charge: 0, multiplicity: 1, cid: 379, mol_id: null, h298_pm7: -132.34, pm7_origin: 'previsao' } },
   ]
   const fetchMock = vi.mocked(fetch)
   const base = fetchMock.getMockImplementation()!
@@ -103,14 +105,15 @@ test('lista: diagnostica, deixa escolher recalcular e enfileira', async () => {
   })
   render(<PredictView />)
   fireEvent.change(await screen.findByLabelText('Entrada'), { target: { value: 'list' } })
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ethanol\nMethyl acetate;CC(=O)OC\n\nxyzzy' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Diagnosticar 3 linhas' }))
-  expect(await screen.findByText(/1 com PM7 reaproveitado da fila · 1 a calcular/)).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ethanol\nMethyl acetate;CC(=O)OC\n\nxyzzy\nOctanoic acid' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Diagnosticar 4 linhas' }))
+  expect(await screen.findByText(/2 com PM7 já calculado \(fila ou previsão anterior\) · 1 a calcular/)).toBeTruthy()
   expect(screen.getByText('Não encontrado no PubChem.')).toBeTruthy()
+  expect(screen.getByText('-132,34 (previsão anterior)')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('PM7 de Ethanol'), { target: { value: 'recalculate' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Calcular e prever 2 moléculas' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Calcular e prever 3 moléculas' }))
   await waitFor(() => expect(posts).toHaveLength(2))
-  expect(posts[0].body).toEqual({ lines: ['Ethanol', 'Methyl acetate;CC(=O)OC', 'xyzzy'] })
+  expect(posts[0].body).toEqual({ lines: ['Ethanol', 'Methyl acetate;CC(=O)OC', 'xyzzy', 'Octanoic acid'] })
   expect(posts[1]).toEqual({
     path: '/api/predict/batch',
     body: {
@@ -118,6 +121,7 @@ test('lista: diagnostica, deixa escolher recalcular e enfileira', async () => {
       items: [
         { smiles: 'CCO', name: 'Ethanol', charge: 0, multiplicity: 1, recalculate: true },
         { smiles: 'CC(=O)OC', name: 'Methyl acetate', charge: 0, multiplicity: 1, recalculate: false },
+        { smiles: 'CCCCCCCC(=O)O', name: 'Octanoic acid', charge: 0, multiplicity: 1, recalculate: false },
       ],
     },
   })

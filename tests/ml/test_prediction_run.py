@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -223,3 +224,119 @@ def test_protocol_retry_starts_from_clean_folders(
     with pytest.raises(RuntimeError):
         prediction_run._run_protocol(store, pred_id, "CCO", 0, 1)
     assert seen == [False]
+
+
+def _protocol_that_keeps_files(
+    store_root: Path, calls: list[str], signature: str = "sig"
+) -> Any:
+    """Fake ``_run_protocol`` that leaves the files the real export leaves."""
+    from semi_imperium.training.geometry_store import GeometryRecord
+
+    def fake(
+        _store: object, pred_id: str, smiles: str, _c: int, _m: int
+    ) -> tuple[float, list[str], list[list[float]]]:
+        calls.append(smiles)
+        elements, coordinates = ["O", "H"], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.96]]
+        stem = f"pred_{pred_id}"
+        kept = (
+            PredictionStore(store_root).folder(pred_id) / "calc" / "geometrias" / stem
+        )
+        kept.mkdir(parents=True)
+        record = GeometryRecord(
+            mol_id=stem,
+            smiles=smiles,
+            hamiltonian="PM7",
+            protocol="2",
+            signature=signature,
+            calculation_id="calc-x",
+            conformer_index=1,
+            elements=tuple(elements),
+            coordinates=tuple((x, y, z) for x, y, z in coordinates),
+            hof_kcal_mol=-40.0,
+            lowest_frequency_cm1=10.0,
+            minimum_confirmed=True,
+        )
+        (kept / f"{stem}.xyz").write_text(record.to_xyz())
+        (kept / f"{stem}.json").write_text(
+            json.dumps(
+                {
+                    "mol_id": stem,
+                    "smiles": smiles,
+                    "signature": signature,
+                    "hof_kcal_mol": -40.0,
+                    "minimum_confirmed": True,
+                }
+            )
+        )
+        return -40.0, elements, coordinates
+
+    return fake
+
+
+def test_molecule_of_an_earlier_prediction_reuses_its_protocol(
+    trained: tuple[Path, str, RunStore],  # noqa: F811
+    protocol: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, run_id, _ = trained
+    calls: list[str] = []
+    monkeypatch.setattr(
+        prediction_run, "_run_protocol", _protocol_that_keeps_files(root, calls)
+    )
+    first = _predict(root, run_id, "CCO", model="xgb")
+    assert first["result"]["source"] == "calculado"
+
+    # Same molecule written another way, with another model: no CREST/MOPAC.
+    second = _predict(root, run_id, "OCC", model="ensemble")
+    assert second["state"] == "finished", second["message"]
+    result = second["result"]
+    assert calls == ["CCO"]
+    assert result["source"] == "previsao"
+    assert result["reused_from"] == first["id"]
+    assert result["h298_pm7"] == -40.0
+    assert result["descriptors_missing"] is False
+
+    # A reuse of a reuse still points at the prediction that holds the files.
+    third = _predict(root, run_id, "CCO", model="xgb")
+    assert third["result"]["reused_from"] == first["id"]
+    assert calls == ["CCO"]
+
+
+def test_recalculate_or_other_protocol_does_not_reuse(
+    trained: tuple[Path, str, RunStore],  # noqa: F811
+    protocol: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, run_id, _ = trained
+    calls: list[str] = []
+    monkeypatch.setattr(
+        prediction_run,
+        "_run_protocol",
+        _protocol_that_keeps_files(root, calls, signature="old"),
+    )
+    _predict(root, run_id, "CCO", model="xgb")  # kept under signature "old"
+    assert _predict(root, run_id, "CCO", model="xgb")["result"]["source"] == "calculado"
+    assert calls == ["CCO", "CCO"]
+
+    monkeypatch.setattr(
+        prediction_run, "_run_protocol", _protocol_that_keeps_files(root, calls)
+    )
+    _predict(root, run_id, "CCO", model="xgb")
+    forced = _predict(root, run_id, "CCO", model="xgb", recalculate=True)
+    assert forced["result"]["source"] == "calculado"
+    assert calls == ["CCO", "CCO", "CCO", "CCO"]
+
+
+def test_earlier_prediction_of_another_charge_is_not_reused(tmp_path: Path) -> None:
+    store = PredictionStore(tmp_path)
+    pred_id = store.create_prediction({"smiles": "CCO", "charge": 0, "multiplicity": 1})
+    store.update(pred_id, state="finished", result={"source": "calculado"})
+    calls: list[str] = []
+    _protocol_that_keeps_files(tmp_path, calls)(None, pred_id, "CCO", 0, 1)
+
+    find = prediction_run.find_in_predictions
+    assert find(tmp_path, "OCC", 0, 1, "sig") is not None
+    assert find(tmp_path, "OCC", 1, 1, "sig") is None
+    assert find(tmp_path, "OCC", 0, 2, "sig") is None
+    assert find(tmp_path, "OCC", 0, 1, "other") is None
+    assert find(tmp_path, "CCC", 0, 1, "sig") is None

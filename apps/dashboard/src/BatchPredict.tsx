@@ -73,24 +73,24 @@ export function BatchForm({ runId, model, onQueued }: { runId: string; model: Mo
       {rows && (
         <>
           <p role="status">
-            {number.format(chosen.length - toCompute)} com PM7 reaproveitado da fila · {number.format(toCompute)} a calcular (protocolo 2, aqui na central) · {number.format(rows.length - chosen.length)} de fora
+            {number.format(chosen.length - toCompute)} com PM7 já calculado (fila ou previsão anterior) · {number.format(toCompute)} a calcular (protocolo 2, aqui na central) · {number.format(rows.length - chosen.length)} de fora
           </p>
           <div className="model-table__scroll">
             <table className="model-table">
-              <thead><tr><th>Linha</th><th>Entrada</th><th>Molécula</th><th>PM7 na fila</th><th>O que fazer</th></tr></thead>
+              <thead><tr><th>Linha</th><th>Entrada</th><th>Molécula</th><th>PM7 já calculado</th><th>O que fazer</th></tr></thead>
               <tbody>
                 {rows.map((row, index) => (
                   <tr key={row.diagnosis.line}>
                     <td>{row.diagnosis.line}</td>
                     <td>{row.diagnosis.text}</td>
                     <td><MoleculeCell row={row} onPick={(molecule) => update(index, { molecule })} /></td>
-                    <td>{row.molecule?.h298_pm7 == null ? '—' : `${two.format(row.molecule.h298_pm7)} (${row.molecule.mol_id})`}</td>
+                    <td>{row.molecule?.h298_pm7 == null ? '—' : `${two.format(row.molecule.h298_pm7)} (${row.molecule.pm7_origin === 'previsao' ? 'previsão anterior' : row.molecule.mol_id})`}</td>
                     <td>{row.molecule === null ? 'Fica de fora'
                       : row.molecule.h298_pm7 === null ? 'Calcular PM7'
                         : (
                           <select aria-label={`PM7 de ${row.molecule.name ?? row.molecule.smiles}`} value={row.action}
                             onChange={(e) => update(index, { action: e.target.value as Action })}>
-                            <option value="keep">Manter o da fila</option>
+                            <option value="keep">Manter o já calculado</option>
                             <option value="recalculate">Calcular de novo</option>
                           </select>
                         )}</td>

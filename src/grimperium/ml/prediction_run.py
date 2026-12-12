@@ -7,8 +7,10 @@ its CREST and MOPAC without stopping the queue.
 
 The dashboard records the request and starts this as a detached process. The
 PM7 value and geometry come from the training queue when that molecule is
-already finished under the model's protocol; otherwise protocol 2 runs here,
-at the central, in a folder of its own, so no training record is touched.
+already finished under the model's protocol, else from an earlier prediction
+that already ran protocol 2 for it; only then does protocol 2 run here, at the
+central, in a folder of its own, so no training record is touched. A model
+trained later is thus applied to those molecules without CREST or MOPAC again.
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ from semi_imperium.training.descriptors import (
     DESCRIPTOR_COLUMNS,
     single_point_descriptors,
 )
+from semi_imperium.training.final_outputs import OUTPUT_DIRNAME
 from semi_imperium.training.protocol import canonical_settings, canonical_signature
 
 PREDICTIONS_DIRNAME = "predictions"
@@ -160,6 +163,78 @@ def find_in_queue(store_root: Path, smiles: str, signature: str) -> QueueMatch |
     )
 
 
+@dataclass(frozen=True)
+class SavedProtocol:
+    """Protocol 2 result an earlier prediction kept in its own folder."""
+
+    pred_id: str
+    h298_pm7: float
+    elements: list[str]
+    coordinates: list[list[float]]
+
+
+def _kept_geometry(folder: Path, signature: str) -> SavedProtocol | None:
+    """The final geometry ``_run_protocol`` exported, if it matches ``signature``.
+
+    Unreadable or partial folders are skipped, not raised: the caller then
+    falls back to running the protocol.
+    """
+    stem = f"pred_{folder.name}"
+    kept = folder / "calc" / OUTPUT_DIRNAME / stem
+    try:
+        summary = json.loads((kept / f"{stem}.json").read_text(encoding="utf-8"))
+        lines = (kept / f"{stem}.xyz").read_text(encoding="utf-8").splitlines()
+        count = int(lines[0])
+        atoms = [line.split() for line in lines[2 : 2 + count]]
+        elements = [atom[0] for atom in atoms]
+        coordinates = [[float(value) for value in atom[1:4]] for atom in atoms]
+    except (OSError, ValueError, IndexError, json.JSONDecodeError):
+        return None
+    if (
+        summary.get("signature") != signature
+        or summary.get("minimum_confirmed") is not True
+        or summary.get("hof_kcal_mol") is None
+        or len(elements) != count
+        or any(len(xyz) != 3 for xyz in coordinates)
+    ):
+        return None
+    return SavedProtocol(
+        pred_id=folder.name,
+        h298_pm7=float(summary["hof_kcal_mol"]),
+        elements=elements,
+        coordinates=coordinates,
+    )
+
+
+def find_in_predictions(
+    store_root: Path, smiles: str, charge: int, multiplicity: int, signature: str
+) -> SavedProtocol | None:
+    """Newest earlier prediction that ran protocol 2 for this same molecule.
+
+    Only predictions that computed it themselves (``source == "calculado"``)
+    hold the files; one that reused another points back to that one.
+    """
+    target = canonical_smiles(smiles)
+    if target is None:
+        return None
+    store = PredictionStore(store_root)
+    for record in store.list():  # newest first
+        result = record.get("result") or {}
+        request = record["request"]
+        if (
+            record["state"] != "finished"
+            or result.get("source") != "calculado"
+            or int(request["charge"]) != charge
+            or int(request["multiplicity"]) != multiplicity
+            or canonical_smiles(request["smiles"]) != target
+        ):
+            continue
+        saved = _kept_geometry(store.folder(record["id"]), signature)
+        if saved is not None:
+            return saved
+    return None
+
+
 def load_bundle(path: Path) -> dict[str, Any]:
     """The training bundle; only files written by ``training_run`` are trusted."""
     bundle: dict[str, Any] = joblib.load(path)
@@ -241,12 +316,25 @@ def _predict(
     store.update(pred_id, phase="Procurando a molécula na fila")
     match = find_in_queue(store_root, smiles, signature)
 
+    # "recalculate" is the user asking for a fresh protocol run: no reuse at all.
     recalculate = bool(request.get("recalculate", False))
+    saved = None
+    reused_from: str | None = None
+    if not recalculate and (match is None or match.h298_pm7 is None):
+        store.update(pred_id, phase="Procurando em previsões anteriores")
+        saved = find_in_predictions(store_root, smiles, charge, multiplicity, signature)
     if match is not None and match.h298_pm7 is not None and not recalculate:
         source = "fila"
         h298_pm7 = match.h298_pm7
         elements, coordinates = match.elements, match.coordinates
         descriptors = match.descriptors
+    elif saved is not None:
+        # Descriptors are a 1SCF on the kept geometry (seconds), redone below.
+        source = "previsao"
+        reused_from = saved.pred_id
+        h298_pm7 = saved.h298_pm7
+        elements, coordinates = saved.elements, saved.coordinates
+        descriptors = None
     else:
         source = "calculado"
         store.update(pred_id, phase="Rodando o protocolo 2 (CREST + PM7)")
@@ -290,6 +378,7 @@ def _predict(
         finished_at=_now(),
         result={
             "source": source,
+            "reused_from": reused_from,
             "h298_pm7": h298_pm7,
             "delta": predicted - h298_pm7,
             "h298_predicted": predicted,

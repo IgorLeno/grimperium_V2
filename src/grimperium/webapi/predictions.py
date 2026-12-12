@@ -20,12 +20,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 from fastapi import HTTPException
 from rdkit import Chem
 
-from grimperium.ml.prediction_run import PredictionStore, find_in_queue
+from grimperium.ml.prediction_run import (
+    PredictionStore,
+    find_in_predictions,
+    find_in_queue,
+)
 from grimperium.ml.run_store import LIVE_STATES, RunStore
 from grimperium.webapi.config import DashboardPaths
 from grimperium.webapi.models import (
@@ -309,10 +314,25 @@ def _diagnosed(
     store_root: Path, signature: str, molecule: ResolvedMolecule
 ) -> DiagnosedMolecule:
     match = find_in_queue(store_root, molecule.smiles, signature)
+    h298_pm7: float | None
+    origin: Literal["fila", "previsao"] | None
+    if match is not None and match.h298_pm7 is not None:
+        h298_pm7, origin = match.h298_pm7, "fila"
+    else:
+        saved = find_in_predictions(
+            store_root,
+            molecule.smiles,
+            molecule.charge,
+            molecule.multiplicity,
+            signature,
+        )
+        h298_pm7 = None if saved is None else saved.h298_pm7
+        origin = None if saved is None else "previsao"
     return DiagnosedMolecule(
         **molecule.model_dump(),
         mol_id=None if match is None else match.mol_id,
-        h298_pm7=None if match is None else match.h298_pm7,
+        h298_pm7=h298_pm7,
+        pm7_origin=origin,
     )
 
 

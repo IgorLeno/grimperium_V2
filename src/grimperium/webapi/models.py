@@ -569,6 +569,8 @@ class DiagnosedMolecule(ResolvedMolecule):
     """The molecule's id in the training queue, if it is there."""
     h298_pm7: float | None
     """PM7 already computed under the current protocol; ``None``: must run."""
+    pm7_origin: Literal["fila", "previsao"] | None = None
+    """Training queue or an earlier prediction; ``None`` with no PM7."""
 
 
 class DiagnosedLine(BaseModel):
@@ -581,7 +583,10 @@ class DiagnosedLine(BaseModel):
 
 
 class PredictionResult(BaseModel):
-    source: Literal["fila", "calculado"]
+    source: Literal["fila", "calculado", "previsao"]
+    """Where the PM7 came from: training queue, run now, or an earlier prediction."""
+    reused_from: str | None = None
+    """Id of the earlier prediction whose protocol 2 result was reused."""
     h298_pm7: FiniteFloat
     delta: FiniteFloat
     h298_predicted: FiniteFloat
