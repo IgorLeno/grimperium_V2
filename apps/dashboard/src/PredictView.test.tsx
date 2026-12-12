@@ -135,6 +135,9 @@ test('lote mostra a rodada e gera o relatório', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Gerar relatório' }))
   expect(screen.getByRole('columnheader', { name: 'Previsto − EXP' })).toBeTruthy()
   expect(screen.getByText('-0,28')).toBeTruthy() // -12,58 − (−12,30)
+  expect(screen.getByText('-2,36')).toBeTruthy() // -14,66 − (−12,30)
+  expect(screen.getByText('▼ erro diminuiu')).toBeTruthy()
+  expect(screen.getByText(/diminuiu o erro médio em 2,08 kcal\/mol/)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Baixar CSV' })).toBeTruthy()
 })
 
@@ -142,5 +145,5 @@ test('CSV do relatório usa ponto decimal e aspas quando preciso', () => {
   const csv = reportCsv([{ ...done, request: { ...request, name: 'Ácido, 9,12' } }])
   const [header, row] = csv.trim().split('\n')
   expect(header.split(',')).toContain('previsto_menos_exp')
-  expect(row.startsWith('"Ácido, 9,12",Cc1ccoc1,finished,6,-14.660,fila,2.080,-12.580,-12.640,-12.300,atct,-0.280,-2.360,0.060')).toBe(true)
+  expect(row).toBe('"Ácido, 9,12",Cc1ccoc1,finished,6,-14.660,fila,2.080,-12.580,-12.640,-12.300,atct,-0.280,-2.360,0.060,-2.080,melhorou')
 })

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Treino sobre o protocolo 2:** `training.sqlite3` é a fonte dos dados, com divisão treino/teste fixa por `mol_id` e bundle com `protocol_signature`. Rodadas ficam em `data/semi_imperium/model_runs/`.
 - **Descritores na central:** tabela `final_descriptors`, preenchida no início do treino com PM7 1SCF sobre a geometria final; as células não mudam.
 - **Schema `grimperium_dhf_v2` (26 colunas):** sem dados do CREST nem `mopac_gradient_norm`/`mopac_num_scf_cycles`, que dependem do caminho da otimização.
+- **Relatório do lote contra o experimental:** o relatório do Prever ΔH mede o PM7 do protocolo 2 e o previsto (PM7 + Δ) contra o EXP, nas mesmas moléculas. Mostra MAE, erro médio com sinal, RMSE, maior |erro| e soma dos |erros| das duas séries; quantas moléculas tiveram o erro diminuído ou aumentado pela correção, com a soma de cada lado; gráfico de desvio por molécula e paridade calculado × EXP. A tabela deixa o CBS de fora (segue no CSV), que ganha `variacao_erro_abs` e `resultado`.
 
 ### Changed
 
