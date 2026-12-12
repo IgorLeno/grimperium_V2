@@ -25,8 +25,10 @@ from semi_imperium.conformers import (
     ConformerWorkflow,
     ConfPassRanking,
     MoleculeTopology,
+    build_confpass_candidates,
+    read_sd_record,
 )
-from semi_imperium.conformers.confpass_port import PortedConfPass
+from semi_imperium.conformers.confpass_port import PortedConfPass, _read_molecule
 from semi_imperium.conformers.initial_structure import RDKitInitialStructure
 from semi_imperium.conformers.topology import (
     TOPOLOGY_ATOM_ORDER_MISMATCH,
@@ -95,6 +97,30 @@ def test_aromatic_bonds_are_kekulized_to_integer_orders() -> None:
         order for first, second, order in topology.bonds if first < 6 and second < 6
     ]
     assert sorted(ring) == [1, 1, 1, 2, 2, 2]
+
+
+@pytest.mark.parametrize(
+    ("smiles", "charges"),
+    [
+        ("CC[N+](=O)[O-]", ((2, 1), (4, -1))),  # nitro
+        ("[C-]#[N+]CC", ((0, -1), (1, 1))),  # isonitrile
+    ],
+)
+def test_charge_separated_molecules_reach_confpass_readable(
+    smiles: str, charges: tuple[tuple[int, int], ...]
+) -> None:
+    # Without its formal charges a nitro N reads as a 4-valent neutral N,
+    # which RDKit refuses: every nitro compound used to fail CONFPASS.
+    topology, _ = topology_from_smiles(smiles)
+    assert topology.formal_charges == charges
+
+    record = build_confpass_candidates(embedded(smiles), topology, molecule_id="mol")[
+        0
+    ].sd_record
+
+    mol, _ = _read_molecule(record)
+    assert sum(atom.GetFormalCharge() for atom in mol.GetAtoms()) == 0
+    assert read_sd_record(record).topology == topology
 
 
 def test_an_unreadable_smiles_is_refused_with_a_code() -> None:

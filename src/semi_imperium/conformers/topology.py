@@ -113,7 +113,14 @@ def topology_from_smiles(smiles: str) -> tuple[MoleculeTopology, tuple[str, ...]
             )
         bonds.append((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), int(order)))
     elements = tuple(str(atom.GetSymbol()) for atom in molecule.GetAtoms())
-    topology = MoleculeTopology(atom_count=len(elements), bonds=tuple(bonds))
+    charges = tuple(
+        (atom.GetIdx(), int(atom.GetFormalCharge()))
+        for atom in molecule.GetAtoms()
+        if atom.GetFormalCharge()
+    )
+    topology = MoleculeTopology(
+        atom_count=len(elements), bonds=tuple(bonds), formal_charges=charges
+    )
     return topology, elements
 
 

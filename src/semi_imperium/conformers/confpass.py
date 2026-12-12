@@ -56,6 +56,8 @@ _COUNTS_TAIL = "  0  0  0  0  0  0  0  0999 V2000"
 _ATOM_TAIL = " 0  0  0  0  0  0  0  0  0  0  0  0"
 _BOND_TAIL = "  0  0  0  0"
 _END_TAG = "M  END"
+_CHG_TAG = "M  CHG"
+_CHG_PER_LINE = 8  # V2000 limit of entries on one property line
 _RECORD_TERMINATOR = "$$$$"
 
 
@@ -70,6 +72,12 @@ class MoleculeTopology:
     atom_count: int
     bonds: tuple[tuple[int, int, int], ...] = ()
     """Zero-based ``(first_atom, second_atom, bond_order)`` triples."""
+    formal_charges: tuple[tuple[int, int], ...] = ()
+    """Zero-based ``(atom, charge)`` pairs for every charged atom.
+
+    Without them a charge-separated group such as nitro reads back as an
+    over-valent neutral atom, and RDKit refuses the whole molblock.
+    """
 
     def __post_init__(self) -> None:
         if self.atom_count < 1:
@@ -100,6 +108,19 @@ class MoleculeTopology:
                     f"MoleculeTopology declares bond {first}-{second} more " "than once"
                 )
             seen.add(pair)
+        charged: set[int] = set()
+        for atom, charge in self.formal_charges:
+            if not 0 <= atom < self.atom_count:
+                raise ValueError(
+                    f"MoleculeTopology charged atom {atom} is outside the "
+                    f"molecule's {self.atom_count} atoms"
+                )
+            if charge == 0 or atom in charged:
+                raise ValueError(
+                    f"MoleculeTopology formal charge {charge} on atom {atom} "
+                    "must be non-zero and declared once"
+                )
+            charged.add(atom)
 
 
 @dataclass(frozen=True)
@@ -143,6 +164,11 @@ def to_sd_record(
         lines.append(f"{x:>10.4f}{y:>10.4f}{z:>10.4f} {symbol:<3}{_ATOM_TAIL}")
     for first, second, order in topology.bonds:
         lines.append(f"{first + 1:>3}{second + 1:>3}{order:>3}{_BOND_TAIL}")
+    charges = topology.formal_charges
+    for start in range(0, len(charges), _CHG_PER_LINE):
+        chunk = charges[start : start + _CHG_PER_LINE]
+        entries = "".join(f" {atom + 1:>3} {charge:>3}" for atom, charge in chunk)
+        lines.append(f"{_CHG_TAG}{len(chunk):>3}{entries}")
     lines.append(_END_TAG)
 
     data: dict[str, str] = {
@@ -230,7 +256,28 @@ def read_sd_record(text: str) -> AdaptedStructure:
             ) from exc
         bonds.append((first - 1, second - 1, order))
 
-    if lines[bond_end].strip() != _END_TAG:
+    end = bond_end
+    charges: list[tuple[int, int]] = []
+    while end < len(lines) and lines[end].startswith(_CHG_TAG):
+        line = lines[end]
+        try:
+            count = int(line[6:9])
+            for entry in range(count):
+                offset = 9 + 8 * entry
+                charges.append(
+                    (
+                        int(line[offset : offset + 4]) - 1,
+                        int(line[offset + 4 : offset + 8]),
+                    )
+                )
+        except ValueError as exc:
+            raise ConformerBackendError(
+                f"SD record charge line is unreadable: {line!r}",
+                code="sdf_parse_failed",
+            ) from exc
+        end += 1
+
+    if end >= len(lines) or lines[end].strip() != _END_TAG:
         raise ConformerBackendError(
             f"SD record does not close its molblock with {_END_TAG!r}",
             code="sdf_parse_failed",
@@ -242,8 +289,12 @@ def read_sd_record(text: str) -> AdaptedStructure:
             elements=tuple(elements),
             coordinates=tuple(coordinates),
         ),
-        topology=MoleculeTopology(atom_count=atom_count, bonds=tuple(bonds)),
-        data=_read_data_fields(lines[bond_end + 1 :]),
+        topology=MoleculeTopology(
+            atom_count=atom_count,
+            bonds=tuple(bonds),
+            formal_charges=tuple(charges),
+        ),
+        data=_read_data_fields(lines[end + 1 :]),
     )
 
 

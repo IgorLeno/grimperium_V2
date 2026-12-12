@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **CONFPASS com moléculas de carga separada:** o SD entregue ao CONFPASS
+  perdia as cargas formais do SMILES, e o RDKit recusava o N do nitro (ou da
+  isonitrila) como neutro com valência 4 — "RDKit could not read the first
+  CONFPASS candidate's molblock". `MoleculeTopology` agora guarda
+  `formal_charges` e o SD as escreve em linhas `M  CHG`. Moléculas sem carga
+  geram o mesmo SD de antes. Células só pegam a correção com um pacote novo.
+
 - **CI: Lint verde e teste da célula imune ao `--cov`:** seis arquivos
   reformatados com o black 24.10.0 do lock e do CI; três chamadas a
   `Mol.GetAtoms()` (sem tipo nos stubs do rdkit) com
