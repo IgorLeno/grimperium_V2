@@ -350,3 +350,35 @@ export function GroupErrorChart({ data, height }: { data: GroupDatum[]; height?:
   )
 }
 
+
+export interface DeviationDatum { name: string; pm7: number; predicted: number }
+
+/** Signed deviation from the reference per molecule: PM7 against the corrected value, side by side. */
+export function DeviationChart({ data, band, height }: { data: DeviationDatum[]; band: number; height?: number }) {
+  const Content = tooltipFor<DeviationDatum>((datum) => (
+    <>
+      <p className="chart-tooltip__title">{datum.name}</p>
+      <TooltipRow label="PM7 − EXP" value={`${formatSigned(datum.pm7)} kcal/mol`} color={series[0]} />
+      <TooltipRow label="Previsto − EXP" value={`${formatSigned(datum.predicted)} kcal/mol`} color={series[1]} />
+      <TooltipRow label="Variação do |erro|" value={`${formatSigned(Math.abs(datum.predicted) - Math.abs(datum.pm7))} kcal/mol`} />
+    </>
+  ))
+  return (
+    <div className="chart" role="img" aria-label={`Desvio em relação ao experimental. ${data.map((d) => `${d.name}: PM7 ${formatSigned(d.pm7)}, previsto ${formatSigned(d.predicted)}`).join('; ')}`}>
+      <ResponsiveContainer width="100%" height={height ?? Math.max(180, data.length * 44 + 60)}>
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 24, left: 8 }} barGap={2}>
+          <CartesianGrid horizontal={false} stroke={chrome.grid} />
+          <XAxis type="number" tick={axisTick} tickLine={false} axisLine={{ stroke: chrome.axis }}
+            label={{ value: 'Valor − EXP (kcal/mol)', position: 'insideBottom', offset: -14, fill: chrome.muted, fontSize: 12 }} />
+          <YAxis type="category" dataKey="name" tick={axisTick} tickLine={false} axisLine={false} width={130} />
+          <Tooltip content={Content} cursor={{ fill: 'var(--hover-wash)' }} />
+          <ReferenceLine x={-band} stroke={chrome.axis} strokeDasharray="4 4" />
+          <ReferenceLine x={band} stroke={chrome.axis} strokeDasharray="4 4" />
+          <ReferenceLine x={0} stroke="var(--text-secondary)" />
+          <Bar dataKey="pm7" name="PM7 − EXP" fill={series[0]} maxBarSize={14} isAnimationActive={false} />
+          <Bar dataKey="predicted" name="Previsto − EXP" fill={series[1]} maxBarSize={14} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
