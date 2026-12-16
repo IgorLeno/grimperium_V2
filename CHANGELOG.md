@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Previsões em fila:** pedir uma previsão com outra em andamento não é mais recusado; ela entra no fim da fila. Um único processo (`python -m grimperium.ml.prediction_run --drain`) roda a fila em ordem, cada previsão em sessão própria, então cancelar uma não para as outras. Ids de previsão passam a ter microssegundos para manter a ordem de um lote. Ao subir, a API devolve à fila as previsões interrompidas e religa o drenador; a previsão retomada apaga as pastas de cálculo pela metade antes de rodar o CREST de novo.
 - **Limite de cobertura de 85% para 70%** (`fail_under` em `pyproject.toml`): a cobertura medida é 70,74%, e o limite antigo deixava o job Test vermelho com todos os testes passando.
 - `DeltaLearningEnsemble` não ajusta modelo de peso zero.
+- **Previsões: CREST com até 10 dias e 8 threads.** O ácido tetradecanoico
+  (7421 confôrmeros) estourou as 48 h com 93% da otimização final feita.
+  Na previsão, o timeout do CREST passa a 10 dias, e as threads, de 4 para
+  8 por padrão (`GRIMPERIUM_PREDICT_THREADS`, teto 8). Células e central
+  continuam com 2 dias.
 - **Timeout do CREST de 1 h para 2 dias (172.800 s)** nas células
   (`CellConfig`, padrão do `config.json`) e na central (`RunSettings`,
   `--crest-timeout`). Moléculas grandes falhavam por timeout; o limite agora
@@ -32,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **CREST respeita `--T`:** sem variáveis de ambiente, o OpenMP abria uma
+  thread por núcleo, e o OpenBLAS (pthreads) da build conda abria outras
+  dentro de cada laço. Com `--T 8` em 16 núcleos foram medidas 23 threads e
+  dezenas de MB/min de `OpenBLAS Warning`. O `SubprocessCrestRunner` passa
+  `OMP_NUM_THREADS=<threads>`, `OPENBLAS_NUM_THREADS=1` e `MKL_NUM_THREADS=1`
+  ao CREST e ao xTB, em células, central e previsões.
 - **CONFPASS com moléculas de carga separada:** o SD entregue ao CONFPASS
   perdia as cargas formais do SMILES, e o RDKit recusava o N do nitro (ou da
   isonitrila) como neutro com valência 4 — "RDKit could not read the first

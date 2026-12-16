@@ -52,6 +52,9 @@ from semi_imperium.training.protocol import canonical_settings, canonical_signat
 
 PREDICTIONS_DIRNAME = "predictions"
 DRAIN_LOCK = ".drain.lock"
+#: CREST loses speed past 8 threads on this machine (user report, 2026-12-15).
+MAX_CREST_THREADS = 8
+CREST_TIMEOUT_S = 10 * 24 * 3600.0
 
 
 def canonical_smiles(smiles: str) -> str | None:
@@ -429,9 +432,13 @@ def _run_protocol(
             crest_executable=executables["crest"],
             xtb_executable=executables["xtb"],
             mopac_executable=executables["mopac"],
-            crest_threads=int(os.environ.get("GRIMPERIUM_PREDICT_THREADS", "4")),
-            # Same limits as the training routine (decision of 2026-12-03).
-            crest_timeout_s=172800.0,
+            crest_threads=min(
+                int(os.environ.get("GRIMPERIUM_PREDICT_THREADS", "8")),
+                MAX_CREST_THREADS,
+            ),
+            # Long fatty acids hit the training routine's 48 h (decision of
+            # 2026-12-15): predictions wait up to 10 days for CREST.
+            crest_timeout_s=CREST_TIMEOUT_S,
             mopac_timeout_s=900.0,
             keep_artifacts=False,
             program_versions=tuple(sorted(probe_programs(executables).items())),
