@@ -29,7 +29,7 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -87,9 +87,14 @@ class ProcessRunner(Protocol):
     """Subprocess boundary, injectable for deterministic adapter tests."""
 
     def run(
-        self, argv: list[str], *, cwd: Path, timeout: float
+        self,
+        argv: list[str],
+        *,
+        cwd: Path,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        """Execute one command and return its completed process."""
+        """Execute one command, ``env`` added to the inherited environment."""
         ...
 
 
@@ -142,12 +147,21 @@ class SubprocessProcessRunner:
     """
 
     def run(
-        self, argv: list[str], *, cwd: Path, timeout: float
+        self,
+        argv: list[str],
+        *,
+        cwd: Path,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         # The executables are explicit local configuration and shell=False
         # keeps molecule data out of command interpretation.
         with subprocess.Popen(  # noqa: S603
-            argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            argv,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={**os.environ, **env} if env else None,
         ) as process:
             if process.stdout is None or process.stderr is None:
                 raise RuntimeError("Popen did not open the requested pipes")
@@ -443,6 +457,21 @@ class SubprocessCrestRunner:
         optimized.replace(mol_dir / PREOPT_FILENAME)
         return PREOPT_FILENAME
 
+    def _thread_env(self) -> dict[str, str]:
+        """Hold CREST/xTB to ``threads`` cores.
+
+        ``--T`` alone is not enough: the OpenMP runtime still opens one
+        thread per core, and the conda build's pthreads OpenBLAS opens more
+        inside each OpenMP loop. Measured 2026-12-15 with ``--T 8`` on
+        16 cores: 23 threads and tens of MB of OpenBLAS warnings per minute
+        without these variables, 8 threads and no warning with them.
+        """
+        return {
+            "OMP_NUM_THREADS": str(self.threads),
+            "OPENBLAS_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+        }
+
     def _execute(
         self,
         command: list[str],
@@ -454,7 +483,9 @@ class SubprocessCrestRunner:
     ) -> subprocess.CompletedProcess[str]:
         """Run one external program, translating launch failures to codes."""
         try:
-            return self.process_runner.run(command, cwd=cwd, timeout=timeout)
+            return self.process_runner.run(
+                command, cwd=cwd, timeout=timeout, env=self._thread_env()
+            )
         except FileNotFoundError as exc:
             raise ConformerBackendError(
                 f"{program} executable {command[0]!r} was not found: {exc}",

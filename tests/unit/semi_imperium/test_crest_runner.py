@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -84,11 +85,18 @@ class FakeProcess:
         self.raise_on = raise_on
         self.error = error
         self.calls: list[tuple[list[str], Path, float]] = []
+        self.envs: list[Mapping[str, str] | None] = []
 
     def run(
-        self, argv: list[str], *, cwd: Path, timeout: float
+        self,
+        argv: list[str],
+        *,
+        cwd: Path,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append((argv, cwd, timeout))
+        self.envs.append(env)
         program = Path(argv[0]).name
         if self.error is not None and program == self.raise_on:
             raise self.error
@@ -119,6 +127,21 @@ def runner(
         process_runner=process,
         **kwargs,  # type: ignore[arg-type]
     )
+
+
+def test_crest_and_xtb_are_held_to_the_requested_threads(tmp_path: Path) -> None:
+    process = FakeProcess()
+    crest = runner(tmp_path, process, threads=8)
+
+    crest.run(request(), ConformerSearchSettings())
+
+    # --T alone let CREST open 23 threads on 16 cores (2026-12-15).
+    expected = {
+        "OMP_NUM_THREADS": "8",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+    }
+    assert process.envs == [expected, expected]
 
 
 def test_default_settings_build_the_approved_crest_command(tmp_path: Path) -> None:
