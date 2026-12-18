@@ -92,7 +92,7 @@ def test_one_ward_tree_matches_a_fit_per_cluster_count(name: str) -> None:
         for position, label in enumerate(model.labels_):
             groups.setdefault(int(label), []).append(position)
         expected = tuple(sorted(tuple(group) for group in groups.values()))
-        assert analysis.clusterings[k - 1] == expected
+        assert analysis.partition(k) == expected
 
 
 def test_backend_ranks_every_candidate_by_the_default_method() -> None:
@@ -155,3 +155,20 @@ def test_backend_rejects_unusable_parameters(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         PortedConfPass(**kwargs)
+
+
+def test_pipe_as_matches_the_walk_over_every_partition() -> None:
+    """The merge shortcut equals reading first members of all N partitions."""
+    np = pytest.importorskip("numpy")
+    from semi_imperium.conformers.confpass_port import ConfPassAnalysis, _ward_merges
+
+    descriptor = np.random.default_rng(7).uniform(-180.0, 180.0, (80, 5))
+    analysis = ConfPassAnalysis(("d",), len(descriptor), _ward_merges(descriptor))
+
+    walked: list[int] = []
+    for k in range(1, analysis.conformer_count + 1):
+        for cluster in analysis.partition(k):
+            if cluster[0] not in walked:
+                walked.append(cluster[0])
+
+    assert list(analysis.priority("pipe_as")) == walked

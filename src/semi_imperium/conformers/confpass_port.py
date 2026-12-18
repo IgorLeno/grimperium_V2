@@ -98,18 +98,32 @@ Bond = list[Any]
 class ConfPassAnalysis:
     """Every intermediate the priority lists are derived from.
 
-    Positions are 0-based in candidate order. ``clusterings[k - 1]`` holds
-    the partition into ``k`` clusters, each cluster sorted, clusters in
-    order of their first member.
+    Positions are 0-based in candidate order. Only the merges of the one
+    full ward tree are kept (``merges[i]`` joins two nodes into node
+    ``conformer_count + i``, as sklearn's ``children_``); a partition is
+    rebuilt on demand. Keeping all N partitions costs N**2 memory, which
+    a 23 000-conformer CREST ensemble turned into an out-of-memory kill.
     """
 
     descriptor_columns: tuple[str, ...]
-    clusterings: tuple[tuple[tuple[int, ...], ...], ...]
+    conformer_count: int
+    merges: tuple[tuple[int, int], ...]
 
-    @property
-    def conformer_count(self) -> int:
-        """How many conformers were clustered."""
-        return len(self.clusterings)
+    def partition(self, clusters: int) -> tuple[tuple[int, ...], ...]:
+        """The partition into ``clusters`` clusters, each sorted, clusters
+        in order of their first member."""
+        members: dict[int, list[int]] = {
+            leaf: [leaf] for leaf in range(self.conformer_count)
+        }
+        for step, (left, right) in enumerate(
+            self.merges[: self.conformer_count - clusters]
+        ):
+            first, second = members.pop(left), members.pop(right)
+            if len(first) < len(second):
+                first, second = second, first
+            first.extend(second)
+            members[self.conformer_count + step] = first
+        return _partition(members.values())
 
     def clusters_at(self, fraction: float) -> tuple[tuple[int, ...], ...]:
         """The partition into ``round(fraction * conformers)`` clusters."""
@@ -120,7 +134,7 @@ class ConfPassAnalysis:
                 f"{count} clusters (fraction {fraction})",
                 code="confpass_invalid_parameters",
             )
-        return self.clusterings[count - 1]
+        return self.partition(count)
 
     def priority(
         self,
@@ -136,9 +150,8 @@ class ConfPassAnalysis:
             return self._pipe_x(x)
         if method == "pipe_x_as":
             head = list(self._pipe_x(x)[: round(self.conformer_count * x_as)])
-            for position in self._pipe_as():
-                if position not in head:
-                    head.append(position)
+            seen = set(head)
+            head.extend(p for p in self._pipe_as() if p not in seen)
             return tuple(head)
         raise ConformerBackendError(
             f"Unknown CONFPASS method {method!r}; expected one of {METHODS}",
@@ -146,13 +159,20 @@ class ConfPassAnalysis:
         )
 
     def _pipe_as(self) -> tuple[int, ...]:
-        """First member of every cluster, from 1 cluster up to one each."""
-        ordered: list[int] = []
-        for partition in self.clusterings:
-            for cluster in partition:
-                if cluster[0] not in ordered:
-                    ordered.append(cluster[0])
-        return tuple(ordered)
+        """First member of every cluster, from 1 cluster up to one each.
+
+        Going from k to k + 1 clusters undoes one merge: of its two
+        halves, the one without the parent's first member brings the only
+        new first member. So the list is 0, then the larger of the two
+        halves' minima for each merge, last merge first.
+        """
+        lowest = list(range(self.conformer_count))
+        new_firsts: list[int] = []
+        for left, right in self.merges:
+            low, high = sorted((lowest[left], lowest[right]))
+            lowest.append(low)
+            new_firsts.append(high)
+        return (0, *reversed(new_firsts))
 
     def _pipe_x(self, x: float) -> tuple[int, ...]:
         """First member of each cluster at ``x``, then the other members."""
@@ -210,7 +230,8 @@ def analyse(sd_records: Sequence[str]) -> ConfPassAnalysis:
     columns, descriptor = dihedral_descriptor(sd_records)
     return ConfPassAnalysis(
         descriptor_columns=columns,
-        clusterings=_ward_partitions(descriptor),
+        conformer_count=len(descriptor),
+        merges=_ward_merges(descriptor),
     )
 
 
@@ -571,26 +592,17 @@ def _correct_by_gap(values: np.ndarray[Any, Any]) -> list[float]:
 # ---------------------------------------------------------------------------
 
 
-def _ward_partitions(
-    descriptor: np.ndarray[Any, Any],
-) -> tuple[tuple[tuple[int, ...], ...], ...]:
-    """Ward partitions into 1..N clusters, as N separate sklearn fits give.
+def _ward_merges(descriptor: np.ndarray[Any, Any]) -> tuple[tuple[int, int], ...]:
+    """Merges of the full ward tree, as N separate sklearn fits would cut.
 
     ``AgglomerativeClustering(n_clusters=k)`` without connectivity always
     builds the full ward tree and undoes its last ``k - 1`` merges, so
     replaying the merges of one full tree yields every partition.
     """
-    count = len(descriptor)
     model = _cluster.AgglomerativeClustering(
         n_clusters=None, distance_threshold=0.0, compute_full_tree=True
     ).fit(descriptor)
-    members: dict[int, list[int]] = {leaf: [leaf] for leaf in range(count)}
-    partitions = [_partition(members.values())]
-    for step, (left, right) in enumerate(model.children_):
-        members[count + step] = members.pop(int(left)) + members.pop(int(right))
-        partitions.append(_partition(members.values()))
-    partitions.reverse()
-    return tuple(partitions)
+    return tuple((int(left), int(right)) for left, right in model.children_)
 
 
 def _partition(clusters: Any) -> tuple[tuple[int, ...], ...]:

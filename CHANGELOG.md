@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **CONFPASS sem estouro de memória em ensembles grandes:** a porta guardava as N partições da árvore ward (memória N², tempo ~N³). O ácido hexadecanoico (22.182 confôrmeros) foi morto pelo kernel com 10 GB logo após 17 h de CREST, e a fila de previsões parou. Agora guarda só as fusões da árvore e monta a partição pedida; o mesmo ensemble ranqueia em 30 s com pico de 4,3 GB (a matriz de distâncias do ward). Mesmos resultados nos arquivos golden.
+
 - **CREST respeita `--T`:** sem variáveis de ambiente, o OpenMP abria uma
   thread por núcleo, e o OpenBLAS (pthreads) da build conda abria outras
   dentro de cada laço. Com `--T 8` em 16 núcleos foram medidas 23 threads e
