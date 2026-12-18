@@ -226,6 +226,40 @@ def test_protocol_retry_starts_from_clean_folders(
     assert seen == [False]
 
 
+def test_protocol_retry_keeps_a_finished_crest_search(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semi_imperium.training import worker
+
+    store = prediction_run.PredictionStore(tmp_path)
+    pred_id = store.create_prediction({})
+    crest = store.folder(pred_id) / "work" / "crest"
+    done = crest / "mol-a" / "crest_conformers.xyz"
+    half = crest / "mol-b" / "crest_conformers.xyz"
+    for path in (done, half):
+        path.parent.mkdir(parents=True)
+        path.write_text("xyz")
+    (done.parent / "crest_run.json").write_text("{}")
+    seen: list[tuple[bool, bool]] = []
+
+    def fake_run_task(task: Any) -> Any:
+        seen.append((done.exists(), half.exists()))
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(worker, "run_task", fake_run_task)
+    monkeypatch.setattr(
+        prediction_run,
+        "_executables",
+        lambda: {"crest": "c", "xtb": "x", "mopac": "m"},
+    )
+    monkeypatch.setattr(
+        "semi_imperium.training.program_info.probe_programs", lambda _e: {}
+    )
+    with pytest.raises(RuntimeError):
+        prediction_run._run_protocol(store, pred_id, "CCO", 0, 1)
+    assert seen == [(True, False)]
+
+
 def _protocol_that_keeps_files(
     store_root: Path, calls: list[str], signature: str = "sig"
 ) -> Any:

@@ -42,6 +42,7 @@ from grimperium.core.descriptors import extract_all_rdkit_descriptors
 from grimperium.ml.features import FEATURE_COLUMNS_V2
 from grimperium.ml.protocol_dataset import in_test_split
 from grimperium.ml.run_store import RunStore
+from semi_imperium.conformers.crest_runner import RUN_RECORD_FILENAME
 from semi_imperium.training.db import connect, database_path
 from semi_imperium.training.descriptors import (
     DESCRIPTOR_COLUMNS,
@@ -417,8 +418,14 @@ def _run_protocol(
     folder = store.folder(pred_id).resolve()
     # Leftovers can only come from an interrupted attempt; CREST refuses to
     # reuse a half-written folder, so a retried prediction starts clean.
-    for leftover in ("calc", "work"):
-        shutil.rmtree(folder / leftover, ignore_errors=True)
+    # A CREST folder with its run record is a finished search (up to days
+    # for long chains): the runner reuses it, so only that one is kept.
+    shutil.rmtree(folder / "calc", ignore_errors=True)
+    work = folder / "work"
+    finished = {record.parent for record in work.glob(f"crest/*/{RUN_RECORD_FILENAME}")}
+    for leftover in work.rglob("*") if work.exists() else ():
+        if leftover.is_file() and not finished & set(leftover.parents):
+            leftover.unlink()
     executables = _executables()
     result = run_task(
         WorkerTask(
